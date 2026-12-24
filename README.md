@@ -2,7 +2,7 @@
 
 **India AI Open · Round 2 · Data Analyst (Build)**
 
-An executive, responsive Bento-style Streamlit dashboard evaluating Zippto's midnight-to-4:00 AM IST delivery launch (28 Sep – 22 Nov 2026) across **4 cities**, **16 night-enabled stores**, and **42,000 experiment users** (340,249 raw order rows → 316,981 cleaned delivered orders; 173,726 since launch).
+An executive Streamlit dashboard evaluating Zippto's midnight-to-4:00 AM IST delivery launch (28 Sep – 22 Nov 2026) across **4 cities**, **16 night-enabled stores**, and **42,000 experiment users** (340,249 raw order rows → 316,981 cleaned delivered orders; 173,726 since launch).
 
 ## Headline Decision
 **End free delivery on all night orders (no minimum order)** and focus full midnight-to-4 AM hours on **Bengaluru** (−₹1.77/order) and **Mumbai** (−₹9.41/order). Trim low-volume 03:00–04:00 AM hours (3.3 orders/store-hr) and test an INR 499–599 minimum order value in **Gurugram** (−₹50.65/order) and **Hyderabad** (−₹52.14/order).

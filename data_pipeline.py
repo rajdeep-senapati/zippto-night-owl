@@ -465,13 +465,13 @@ def filter_delivered(
         f = f[f["since_launch"]]
     elif period == "Pre-Launch (W32–W39)":
         f = f[~f["since_launch"]]
-    if cities:
+    if cities is not None:
         f = f[f["city_clean"].isin(cities)]
-    if hour_bands:
+    if hour_bands is not None:
         f = f[f["hour_band"].isin(hour_bands)]
-    if weeks:
+    if weeks is not None:
         f = f[f["week_label"].isin(weeks)]
-    if exp_groups:
+    if exp_groups is not None:
         f = f[f["experiment_group"].isin(exp_groups)]
     return f
 
