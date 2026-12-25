@@ -8,9 +8,7 @@ def verify():
     expected = ["316,981","1. Bengaluru: ₹32,123,771.74 | 2. Mumbai: ₹29,164,027.49 | 3. Gurugram: ₹17,017,372.66 | 4. Hyderabad: ₹16,815,852.52","16.89%","Night: ₹475.08 | Day: ₹575.30","Night: 80.31% | Day: 66.58%","Night: ₹-21.52 | Day: ₹97.17","Hyderabad (₹-52.14/order)","85.72%","Night: 2.72% | Day: 1.81%","3,702 (1,133 exact + 2,569 cross-system/spelling)","102,224","Free Delivery: 0.7467 | Control: 0.6501 | Lift: +14.85%"]
     assert answers.ID.tolist() == [f"Q{i}" for i in range(1, 13)]
     assert answers.Answer.tolist() == expected
-    data["audit_steps"].to_csv("cleaning_audit.csv", index=False)
     experiment = pipeline.compute_experiment_analysis(data)
-    experiment["itt_table"].to_csv("experiment.csv", index=False, encoding="utf-8-sig")
     print(experiment["weekly_novelty"].iloc[-1].to_dict())
     scenarios = pipeline.policy_contribution(experiment["user_df"], 2060800)
     assert scenarios.round().tolist() == [-631513, -368266, -892316]
