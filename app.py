@@ -66,16 +66,36 @@ CITY_PALETTE = {
 
 CHART_CFG = {"displayModeBar": False, "responsive": True}
 
+# Measure the actual browser viewport, including changes to fullscreen and zoom.
+viewport = st.components.v2.component("zippto_viewport", js="""
+export default function({setStateValue}) {
+  let timer;
+  const measure = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => setStateValue("size", [window.innerWidth, window.innerHeight]), 160);
+  };
+  measure();
+  window.addEventListener("resize", measure);
+  return () => { clearTimeout(timer); window.removeEventListener("resize", measure); };
+}
+""")
+width_px, height_px = viewport(key="screen", on_size_change=lambda: None, default={"size":[1366, 700]}).size
+desktop = width_px >= 1160
+canvas = max(540, height_px - 86)
+ECON_H = max(138, (canvas - 130) // 3) if desktop else 245
+forecast_h = max(235, canvas - 265) if desktop else 310
+audit_h = max(400, canvas - 146) if desktop else 445
+
 # Calibrated chart presets (heights + margins) for clean row/column alignment.
 CHART_PRESETS: dict[str, dict[str, Any]] = {
-    "overview_pair": {"height": 330, "margin": dict(l=20, r=14, t=44, b=28)},
-    "overview_donut": {"height": 330, "margin": dict(l=14, r=14, t=44, b=42)},
-    "econ_bridge": {"height": 212, "margin": dict(l=34, r=16, t=44, b=28)},
-    "econ_row2": {"height": 212, "margin": dict(l=34, r=18, t=44, b=28)},
-    "exp_pair": {"height": 240, "margin": dict(l=36, r=16, t=44, b=30)},
-    "dq_side": {"height": 410, "margin": dict(l=14, r=46, t=46, b=26)},
-    "forecast_main": {"height": 496, "margin": dict(l=54, r=24, t=50, b=54)},
-    "halo_side": {"height": 308, "margin": dict(l=48, r=18, t=48, b=34)},
+    "overview_pair": {"height": canvas - 214 if desktop else 315, "margin": dict(l=20, r=14, t=44, b=28)},
+    "overview_donut": {"height": canvas - 214 if desktop else 315, "margin": dict(l=14, r=14, t=44, b=42)},
+    "econ_bridge": {"height": ECON_H, "margin": dict(l=34, r=16, t=44, b=28)},
+    "econ_row2": {"height": ECON_H, "margin": dict(l=34, r=18, t=44, b=28)},
+    "exp_pair": {"height": max(204, canvas - 350) if desktop else 270, "margin": dict(l=36, r=16, t=44, b=30)},
+    "dq_side": {"height": audit_h, "margin": dict(l=14, r=46, t=46, b=26)},
+    "forecast_main": {"height": forecast_h, "margin": dict(l=54, r=24, t=50, b=54)},
+    "halo_side": {"height": forecast_h, "margin": dict(l=48, r=18, t=48, b=34)},
 }
 
 # ── Fluid Responsive Layout CSS ──────────────────────────────────────────────
@@ -638,6 +658,55 @@ st.markdown(
           max-width: 100% !important;
         }}
       }}
+
+      .ov-rail-stack,.tbl-wrap,.memo-grid {{color:var(--text)}}
+      .st-key-topbar [data-testid="stRadio"] label:not(:has(input:checked)) p {{color:var(--muted)!important}}
+      .st-key-screen {{display:none}}
+      .audit table {{table-layout:fixed}}
+      .audit th:nth-child(1) {{width:21%}}
+      .audit th:nth-child(3) {{width:44%}}
+      .audit .clean-tbl :is(td,th) {{white-space:normal;overflow-wrap:anywhere;padding:4px 6px;text-align:left;font-size:12px}}
+      .segment-note {{font-size:12px;padding:9px;color:var(--muted)}}
+      .fc-tbl-wrap table {{text-align:left}}
+      @media(min-width:1160px){{
+        .ov-rail-stack,.memo-grid {{min-height:{canvas}px}}
+        .ov-rail-stack .deck-wrap {{display:flex;flex-direction:column;flex:1 0 auto}}
+        .deck-wrap :is(.stack-card,.sig-row) {{flex:1}}
+        .ov-top-grid {{height:204px}}
+        .audit {{height:{audit_h}px}}
+        .audit table,.fc-tbl-wrap table {{height:100%}}
+        .fc-tbl-wrap {{height:clamp(170px,calc(100dvh - 475px),193px);display:flex;flex-direction:column}}
+        .fc-tbl-wrap table {{flex:1}}
+        .q-grid {{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;min-height:calc(100dvh - 146px)}}
+        .q-card {{min-height:0;padding:10px}}
+        .clean-tbl td,.clean-tbl th {{padding:6px 10px}}
+        .memo-card h2 {{padding:4px 0}}
+        .memo-card {{gap:6px}}
+        .memo-card p {{margin:6px 0!important}}
+        .memo-decision {{margin:8px 0;padding:10px}}
+      }}
+      @media(max-height:720px) and (min-width:1160px){{
+        :root {{--card-pad-y:8px}}
+        .memo-card {{padding:12px}}
+        .memo-card p,.memo-card span,.memo-card .sig-sub {{line-height:1.35!important}}
+        .clean-tbl td,.clean-tbl th {{padding:5px 8px}}
+        .q-ans,.q-text {{font-size:12px;line-height:1.25}}
+      }}
+      @media(max-width:1159px){{
+        .st-key-topbar [data-testid="stHorizontalBlock"] {{flex-wrap:wrap!important}}
+        .st-key-topbar [data-testid="stColumn"] {{flex:1 0 100%!important;max-width:100%!important}}
+        .st-key-topbar [role="radiogroup"] {{flex-wrap:wrap!important}}
+        .st-key-overview-layout [data-testid="stHorizontalBlock"]:has(.ov-rail-stack) {{flex-wrap:wrap!important}}
+        .st-key-overview-layout [data-testid="stHorizontalBlock"]:has(.ov-rail-stack) > [data-testid="stColumn"] {{flex:1 0 100%!important;max-width:100%!important}}
+        .q-grid {{grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}}
+        .audit table {{min-width:570px}}
+        .q-card {{min-height:100px}}
+        .ov-top-grid {{grid-template-columns:1fr}}
+      }}
+      @media(max-width:700px){{
+        div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {{flex:1 0 100%!important;max-width:100%!important}}
+        .st-key-chat-starters [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{min-width:100%!important}}
+      }}
     </style>
     """,
     unsafe_allow_html=True,
@@ -785,7 +854,7 @@ GROQ_MODEL = get_secret("GROQ_MODEL", DEFAULT_GROQ_MODEL)
 
 # ── Single-Line Top Bar ──────────────────────────────────────────────────────
 with st.container(key="topbar"):
-    nav_l, nav_c, nav_r = st.columns([1.25, 4.4, 1.0], vertical_alignment="center")
+    nav_l, nav_c, nav_r = st.columns([1.12, 4.4, 1.28], vertical_alignment="center")
     with nav_l:
         st.markdown(
             f'<div class="brand-bar">'
@@ -813,7 +882,8 @@ with st.container(key="topbar"):
 
     with nav_r:
         if page == "Overview":
-            with st.popover("⚙️ Filters", width="stretch"):
+            actions = st.container(horizontal=True, gap="small")
+            with actions.popover("Filters"):
                 period_choice = st.radio(
                     "Period",
                     ["Since Launch (W40–W47)", "All 16 Weeks (W32–W47)", "Pre-Launch (W32–W39)"],
@@ -837,6 +907,7 @@ with st.container(key="topbar"):
                     format_func=lambda g: "Control (₹25)" if g == "control" else "Free Delivery (₹0)",
                 )
         else:
+            actions = st.empty()
             period_choice = "Since Launch (W40–W47)"
             sel_cities = all_cities
             sel_bands = present_bands
@@ -1001,7 +1072,8 @@ if page == "Overview":
 # =============================================================================
 # 2. ECONOMICS
 # =============================================================================
-    with st.expander("Explore filtered orders by city, store and hour"):
+    @st.dialog("Orders by city, store and hour", width="large")
+    def explore_orders():
         st.caption("Amounts in ₹ per order. Repeat means at least two orders in the selection.")
         city = st.selectbox("Inspect city", sorted(f_df.city_clean.unique()))
         local = f_df.loc[f_df.city_clean == city]
@@ -1010,13 +1082,18 @@ if page == "Overview":
         cols = ["created_at_ist", "hour_band", "gmv", "refund_gmv", "is_on_time", "experiment_group"]
         st.dataframe(local.loc[local.store_id == store, cols].sort_values("created_at_ist"), hide_index=True)
 
+    if actions.button("Explore"):
+        explore_orders()
+
 elif page == "Economics":
-    st.caption("Launch period · W40–W47 · All cities and experiment groups")
-    with st.expander("City × hour band · contribution per order"):
+    report = economics_table(post_all, ["city_clean", "hour_band"])
+    @st.dialog("City × hour band", width="large")
+    def economics_details():
         st.caption("₹ per order since launch. Store cost is divided among that store’s night orders on each date before filtering. Idle nights are pooled by city and week. Allocated costs may persist after cutting hours.")
-        report = economics_table(post_all, ["city_clean", "hour_band"])
         st.dataframe(report, hide_index=True)
-        st.download_button("Download economics", report.to_csv(index=False), "economics.csv")
+
+    if actions.button("City × hour band", width="stretch"):
+        economics_details()
 
     render_kpi_strip(
         [
@@ -1037,6 +1114,7 @@ elif page == "Economics":
         cm = gm + fee - rider - pkg - fixed_ord
         fig = go.Figure(
             go.Waterfall(
+                cliponaxis=False,
                 measure=["relative", "relative", "relative", "relative", "relative", "total"],
                 x=["Goods 22%", "Fee", "Rider", "Pkg", "Store", "CM / Ord"],
                 y=[gm, fee, -rider, -pkg, -fixed_ord, cm],
@@ -1049,7 +1127,7 @@ elif page == "Economics":
                 connector=dict(line=dict(color="rgba(255,255,255,0.12)")),
             )
         )
-        fig.update_yaxes(range=[min(cm - 38, -62), max(gm + fee + 38, 162)])
+        fig.update_yaxes(range=[min(cm - 58, -82), max(gm + fee + 52, 170)])
         return style_fig(fig, preset="econ_bridge", title=title)
 
     wc1, wc2 = st.columns(2, gap="medium")
@@ -1110,9 +1188,9 @@ elif page == "Economics":
             text=[f"₹{v:.2f}L" for v in losses], textposition="outside",
             hovertemplate="%{x} · ₹%{y:.2f} lakh loss<extra></extra>"))
         fig.update_yaxes(range=[0, losses.max()*1.3], ticksuffix="L")
-        st.plotly_chart(style_fig(fig, title="Night contribution loss · 8 weeks", height=345),
+        st.plotly_chart(style_fig(fig, title="Night contribution loss · 8 weeks", height=ECON_H),
                         width="stretch", config=CHART_CFG)
-        st.caption(f"Charging ₹25 could reduce losses by ₹{losses.iloc[0]-losses.iloc[1]:.2f} lakh. Estimates apply each arm’s average to all 42,000 users with unchanged store costs.")
+        st.caption(f"₹25 scenario · ₹{losses.iloc[0]-losses.iloc[1]:.2f}L lower loss assuming unchanged store costs and control-group behaviour.")
     with matrix:
         heat = report[report.hour_band.str.contains("Night")].pivot(
             index="city_clean", columns="hour_band", values="cm")
@@ -1122,19 +1200,24 @@ elif page == "Economics":
             texttemplate="%{z:.1f}", xgap=3, ygap=3,
             hovertemplate="%{y} · %{x} IST<br>₹%{z:.2f} per order<extra></extra>"))
         fig.update_yaxes(automargin=True)
-        st.plotly_chart(style_fig(fig, title="Night margin per order · ₹ by city and hour", height=345),
+        st.plotly_chart(style_fig(fig, title="Night margin per order · ₹ by city and hour", height=ECON_H),
                         width="stretch", config=CHART_CFG)
-        st.caption("Each column starts a one-hour band in IST. Cutting hours only helps if avoided costs exceed the contribution lost.")
+        st.caption("Hourly bands in IST · Shorter hours help only if savings exceed lost contribution.")
 
 # 3. EXPERIMENT
 # =============================================================================
 elif page == "Experiment":
     orders, margin = exp_res["itt_table"].iloc[1], exp_res["itt_table"].iloc[5]
     weekly = exp_res["weekly_novelty"]
-    with st.expander("Assignment balance and delivery fee checks"):
+    @st.dialog("Balance checks", width="large")
+    def balance_checks():
+        st.caption("Intervals cover absolute differences, in percentage points for conversion. Frequency among buyers and AOV depend on who ordered. AOV uncertainty accounts for repeat orders per user. Weekly and city comparisons are exploratory.")
         st.write(f"City mix p = {exp_res['city_p']:.3g} · Pre-launch orders per user p = {exp_res['pre_p']:.3g}")
         st.dataframe(exp_res["city_ct"])
         st.dataframe(exp_res["compliance_night"])
+
+    if actions.button("Balance checks", width="stretch"):
+        balance_checks()
 
     render_kpi_strip(
         [
@@ -1182,7 +1265,6 @@ elif page == "Experiment":
 
     v_gap()
 
-    st.caption("Intervals cover absolute differences, in percentage points for conversion. Frequency among buyers and AOV depend on who ordered. AOV uncertainty accounts for repeat orders per user. Weekly and city comparisons are exploratory.")
     itt_rows = ""
     for _, r in exp_res["itt_table"].iterrows():
         pv = f"{r['p-value']:.2e}" if r["p-value"] < 0.001 else f"{r['p-value']:.4f}"
@@ -1204,7 +1286,7 @@ elif page == "Experiment":
 elif page == "Data & Qs":
     sub_view = st.radio(
         "View",
-        ["12 Questions (M3)", "Data Quality (M1)", "Forecast & Halo (+30)"],
+        ["12 Questions", "Data Quality", "Forecast & Halo"],
         horizontal=True,
         label_visibility="collapsed",
         key="dq_sub",
@@ -1212,13 +1294,16 @@ elif page == "Data & Qs":
 
     v_gap()
 
-    if sub_view == "12 Questions (M3)":
-        st.download_button("Download answers with Pandas calculations", q_df.to_csv(index=False).encode("utf-8-sig"), "answers.csv")
-        with st.expander("Inspect calculation · Pandas"):
+    if sub_view == "12 Questions":
+        @st.dialog("Calculations", width="large")
+        def show_calculation():
             qid = st.selectbox("Question", q_df.ID)
             row = q_df.set_index("ID").loc[qid]
             st.write(row["Answer"])
             st.code(row["Pandas"], language="python")
+        if actions.button("Calculations", width="stretch"):
+            show_calculation()
+
         cards_html = ""
         for _, r in q_df.iterrows():
             cards_html += (
@@ -1229,7 +1314,7 @@ elif page == "Data & Qs":
             )
         st.markdown(f'<div class="q-grid">{cards_html}</div>', unsafe_allow_html=True)
 
-    elif sub_view == "Data Quality (M1)":
+    elif sub_view == "Data Quality":
         render_kpi_strip(
             [
                 {"label": "Raw → Clean (Q1)", "value": f"{meta['clean_delivered_all']:,}", "pill": "from 340,249", "pcls": "p-mint"},
@@ -1243,8 +1328,8 @@ elif page == "Data & Qs":
 
         d1, d2 = st.columns([1.22, 1], gap="medium")
         with d1:
-            st.dataframe(DATA["audit_steps"], hide_index=True)
-            st.download_button("Download cleaning audit", DATA["audit_steps"].to_csv(index=False), "audit.csv")
+            audit = DATA["audit_steps"].rename(columns={"Issue / Action": "Action"})
+            st.markdown('<div class="tbl-wrap audit">' + audit.to_html(index=False, classes="clean-tbl", border=0) + '</div>', unsafe_allow_html=True)
         with d2:
             cc = meta["raw_city_counts"].sort_values("raw_rows", ascending=True)
             fig_cc = go.Figure(
@@ -1262,9 +1347,13 @@ elif page == "Data & Qs":
 
     else:
         errors = fc_res["mae"]
-        st.caption(f"Selected model · {fc_res['model']}   |   W44–W47 rolling one-week MAE · Last week {errors.iloc[0]:.0f} orders vs damped trend {errors.iloc[1]:.0f}. Four checks only. Prediction bands are approximate.")
-        with st.expander("Forecast validation"):
+        @st.dialog("Validation", width="large")
+        def forecast_checks():
+            st.caption(f"Selected model · {fc_res['model']}   |   W44–W47 rolling one-week MAE · Last week {errors.iloc[0]:.0f} orders vs damped trend {errors.iloc[1]:.0f}. Four checks only. Prediction bands are approximate.")
             st.dataframe(fc_res["checks"].round(1))
+        if actions.button("Validation", width="stretch"):
+            forecast_checks()
+
         b1, b2 = st.columns([1.5, 1], gap="medium")
         with b1:
             fc_df = fc_res["overall"]
@@ -1331,6 +1420,12 @@ elif page == "Data & Qs":
                 width="stretch", config=CHART_CFG, key="fc_chart_w40_w51",
             )
 
+            v_gap()
+            segment = halo_res["segment_summary"][["segment", "users", "pre_day_mean", "post_day_mean", "day_delta_mean"]].copy()
+            segment.columns = ["Customer group", "Users", "Before", "After", "Change"]
+            st.markdown('<div class="tbl-wrap fc-tbl-wrap"><div class="segment-note">Day orders per user · Self-selected groups, no causal inference</div>' +
+                        segment.to_html(index=False, classes="clean-tbl compact-tbl", border=0, float_format="{:.3f}".format) + '</div>', unsafe_allow_html=True)
+
         with b2:
             fig_halo = go.Figure(
                 go.Bar(
@@ -1350,8 +1445,6 @@ elif page == "Data & Qs":
 
             v_gap()
 
-            st.caption("Daytime orders by customer segment. Night buyers self-select, so this comparison cannot establish causality.")
-            st.dataframe(halo_res["segment_summary"].round(3), hide_index=True)
             c_rows = "".join(
                 f"<tr><td><b>{r['City']}</b></td><td>{r['W47 Actual']}</td><td>{r['Avg Forecast / Wk']}</td><td>{r['Avg Orders / Store-Night']}</td></tr>"
                 for _, r in fc_res["city_summary"].iterrows()
@@ -1394,7 +1487,7 @@ elif page == "Ask the Data":
         ]
 
     with st.container(key="chat-box"):
-        chat_box = st.container(border=True)
+        chat_box = st.container(border=True, height=max(235, height_px - 315))
         with chat_box:
             for msg in st.session_state.chat_msgs:
                 with st.chat_message(msg["role"], avatar="🦉" if msg["role"] == "assistant" else "👤"):
@@ -1465,7 +1558,7 @@ elif page == "Memo":
         <div class="memo-grid">
           <div class="memo-card">
             <div>
-              <div style="font-size:0.74rem;font-weight:700;letter-spacing:0.12em;color:{MINT};text-transform:uppercase;">CFO Decision Memo · M6</div>
+              <div style="font-size:0.74rem;font-weight:700;letter-spacing:0.12em;color:{MINT};text-transform:uppercase;">CFO Decision Memo</div>
               <h2 style="margin:0.25rem 0 0.2rem 0;color:{TEXT};font-size:clamp(1.4rem,2vw,1.9rem);">Zippto Night Owl: 8-Week Review</h2>
               <div style="font-size:0.84rem;color:{MUTED};">To: Chief Financial Officer &nbsp;·&nbsp; From: Data &amp; Analytics &nbsp;·&nbsp; 28 Sep – 22 Nov 2026</div>
               <div class="memo-decision">
@@ -1491,7 +1584,7 @@ elif page == "Memo":
 
           <div class="memo-card">
             <div>
-              <div style="font-size:0.74rem;font-weight:700;letter-spacing:0.12em;color:{VIOLET};text-transform:uppercase;">AI Judgment · M7</div>
+              <div style="font-size:0.74rem;font-weight:700;letter-spacing:0.12em;color:{VIOLET};text-transform:uppercase;">AI Judgment</div>
               <h2 style="margin:0.25rem 0 1.05rem 0;color:{TEXT};font-size:clamp(1.32rem,1.85vw,1.72rem);">How AI Helped &amp; What We Caught</h2>
               <div class="sig-row" style="align-items:flex-start;padding:0.9rem 1rem;margin-bottom:0.7rem;">
                 <div><div class="sig-name" style="color:{MINT};font-size:0.9rem;">✅ Where AI Helped</div><div class="sig-sub" style="color:{TEXT};font-size:0.84rem;line-height:1.55;margin-top:0.28rem;">Accelerated the data cleaning pipeline, Plotly visuals, Pandas calculations for Q1–Q12, and statistical testing boilerplate.</div></div>
