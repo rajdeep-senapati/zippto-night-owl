@@ -1521,6 +1521,7 @@ elif page == "Ask the Data":
                 )
                 full_text = ""
                 streamed_ok = False
+                fallback_reason = "AI service unavailable"
                 if GROQ_API_KEY:
                     try:
                         ctx = build_verified_context(DATA, q_df, exp_res, halo_res, fc_res, kpis, active_filters_desc)
@@ -1531,13 +1532,17 @@ elif page == "Ask the Data":
                             streamed_ok = True
                             full_text += chunk
                             slot.markdown(full_text + " ▌")
-                    except Exception:
+                    except Exception as exc:
                         streamed_ok = False
+                        if getattr(exc, "code", None) == 429:
+                            fallback_reason = "AI rate limit reached"
 
                 if not streamed_ok or not full_text.strip():
                     fallback_txt = local_query_engine(
-                        prompt_in, DATA, q_df, exp_res, halo_res, fc_res, kpis, active_filters_desc
+                        prompt_in, DATA, q_df, exp_res, halo_res, fc_res, kpis, active_filters_desc,
+                        history=st.session_state.chat_msgs[:-1],
                     )["text"]
+                    fallback_txt = f"*{fallback_reason} — verified local answer.*\n\n" + fallback_txt
                     full_text = ""
                     words = fallback_txt.split(" ")
                     for i, w in enumerate(words):
