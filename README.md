@@ -4,7 +4,7 @@
 
 An executive Streamlit dashboard evaluating Zippto's midnight-to-4:00 AM IST delivery launch (28 Sep – 22 Nov 2026) across **4 cities**, **16 night-enabled stores**, and **42,000 experiment users** (340,249 raw order rows → 316,981 cleaned delivered orders; 173,726 since launch).
 
-[Live dashboard](https://zippto-night-owl-live.streamlit.app/) · [CFO memo](report/Zippto%20Night%20Owl%20-%20CFO%20Memo.pdf) · [Cleaning audit](cleaning_audit.csv) · [Experiment results](experiment.csv)
+[Live dashboard](https://zippto-night-owl-live.streamlit.app/) · [CFO memo](report/Zippto%20Night%20Owl%20-%20CFO%20Memo.pdf)
 
 ## Recommendation
 Restore the ₹25 fee in stages with a randomized holdout. Free delivery increased night orders per assigned user by 14.85% but reduced contribution before fixed costs by ₹12.48 per user. Final-week lift was −0.03% (95% CI −7.50% to +7.44%). Keep full hours in Bengaluru and Mumbai during the test. Pilot a ₹499 minimum separately in Hyderabad and Gurugram.
@@ -50,7 +50,7 @@ python test_dashboard.py
 python -m streamlit run app.py
 ```
 
-Running `verify_answers.py` checks all twelve Pandas results against v1.1 regression values and refreshes the cleaning audit and experiment exports. Answers and Pandas calculations are available in the notebook and dashboard.
+Running `verify_answers.py` checks all twelve Pandas results against v1.1 regression values. Answers and Pandas calculations are available in the notebook and dashboard.
 
 ## Deploy to Streamlit Community Cloud
 1. Push to a public GitHub repo (`data/` and `.streamlit/secrets.toml` stay gitignored).
