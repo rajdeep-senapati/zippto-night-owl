@@ -18,6 +18,35 @@ import pandas as pd
 CITIES = ["Bengaluru", "Mumbai", "Gurugram", "Hyderabad"]
 DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b"
 
+BASE_SYSTEM_RULES = """You are **Zippto Night Owl AI**, a senior analytics advisor presenting directly to Zippto's CFO and competition judges.
+
+STRICT RULES:
+1. Grounding: Quote ONLY numbers explicitly present in the VERIFIED DATA PACKET below. If a metric is missing, say "That isn't in the verified dataset summary." Never guess or fabricate numbers.
+2. Plain English: Never use vague jargon like "blanket free delivery". Say "free delivery on all night orders (no minimum order)".
+3. Explicit Labels & Memo Alignment:
+   - Always label group comparisons explicitly (e.g., "Control: ₹40.30 vs Free Delivery: ₹27.82")—never swap them.
+   - Never recommend scaling or continuing unconditional free night delivery; align all takeaways with the OFFICIAL CFO MEMO RECOMMENDATION.
+   - For empty, punctuation-only (e.g., "???"), or unclear inputs, ask the user to clarify in 1 short sentence instead of repeating the previous answer.
+4. Brevity & Structure:
+   - For simple greetings ("hi", "hello", "hey", "thanks"): reply warmly and naturally in 1–2 short sentences inviting a question about the data (do NOT use the Answer/Takeaway format).
+   - For data/business questions: respond in under 110 words using:
+     - **Answer:** One crisp sentence answering directly.
+     - 2–3 tight bullet points citing exact ₹ figures, %, or p-values.
+     - A blank line, then **Takeaway:** on its own separate final line with one short action for the CFO.
+5. Clean Output: No <think> tags, no meta-commentary about prompts/APIs/models."""
+
+FEW_SHOT_EXAMPLE = """
+EXAMPLE:
+User: Which city loses the most at night?
+Assistant:
+**Answer:** Hyderabad has the worst night profitability at **−₹52.14 per order**, closely followed by Gurugram (**−₹50.65**).
+
+- **Hyderabad:** 5,061 night orders (Net GMV ₹16.82M), far below break-even volume per store-night.
+- **Bengaluru & Mumbai:** Near break-even at **−₹1.77** and **−₹9.41** per night order.
+
+**Takeaway:** Trim late-night hours or test a ₹499–599 minimum order value in Hyderabad and Gurugram first.
+"""
+
 
 def build_verified_context(
     data: dict[str, Any],
@@ -61,7 +90,9 @@ def build_verified_context(
             f"aov=₹{nh['gmv'].mean():.2f}, cm_pre_store=₹{nh['cm_before_store'].mean():.2f}"
         )
 
-    q_lines = [f"- {r['ID']}: {r['Question']} => {r['Answer']}" for _, r in q_df.iterrows()]
+    q_lines = [
+        f"- {r['ID']}: {r['Question']} => {r['Answer']}" for _, r in q_df.iterrows()
+    ]
     wn = exp_res["weekly_novelty"]
     wk_lines = [
         f"- {r['week_label']}: ctrl={r['control_rate']:.4f}, treat={r['treat_rate']:.4f}, lift={r['lift_pct']:+.2f}%"
@@ -71,8 +102,14 @@ def build_verified_context(
     return f"""ACTIVE VIEW ({active_filters_desc}):
 orders={filtered_kpis['orders']:,} | net_gmv=₹{filtered_kpis['net_gmv']:,.2f} | aov=₹{filtered_kpis['aov']:.2f} | cm_per_order=₹{filtered_kpis['cm_per_order']:.2f} | on_time={filtered_kpis['on_time_pct']:.2f}% | refund_rate={filtered_kpis['refund_rate_pct']:.2f}% | repeat_rate={filtered_kpis['repeat_rate_pct']:.2f}%
 
-OFFICIAL Q1–Q12 ANSWERS:
+OFFICIAL Q1–Q12 ANSWERS (Q2–Q9 and Q12 are since launch, 28 Sep–22 Nov 2026; Q1, Q10, Q11 are 16-week cleaning counts):
 {chr(10).join(q_lines)}
+
+OFFICIAL CFO MEMO RECOMMENDATION:
+- End free delivery on all night orders (no minimum order); restore the ₹25 fee.
+- Focus full midnight-to-04:00 AM coverage on Bengaluru and Mumbai.
+- Trim 03:00–04:00 AM hours and test a ₹499–599 minimum order value in Gurugram and Hyderabad.
+- Do NOT recommend scaling or continuing unconditional free night delivery.
 
 CITY UNIT ECONOMICS (Since Launch, 28 Sep–22 Nov 2026):
 {chr(10).join(city_lines)}
@@ -90,7 +127,9 @@ DATA QUALITY SUMMARY:
 
 EXPERIMENT (42,000 users; free delivery on all night orders with no minimum order vs ₹25 fee):
 - Control: {exp_res['n_ctrl']:,} | Free Delivery: {exp_res['n_treat']:,} | SRM p={exp_res['srm_p']:.4f} | City p={exp_res['city_p']:.4f} | Pre-launch p={exp_res['pre_p']:.4f}
-- Conversion: 21.18% vs 21.53% (p=0.3773) | AOV: ₹474.54 vs ₹475.54 (p=0.7072) | CM/user (pre-store): ₹40.30 vs ₹27.82 (−₹12.48, p=5.50e-48)
+- Conversion: Control 21.18% vs Free Delivery 21.53% (p=0.3773)
+- AOV: Control ₹474.54 vs Free Delivery ₹475.54 (p=0.7072)
+- CM/user (pre-store): Control ₹40.30 vs Free Delivery ₹27.82 (−₹12.48, p=5.50e-48)
 - Weekly lift:
 {chr(10).join(wk_lines)}
 
@@ -106,37 +145,15 @@ def _strip_think_tags(text: str) -> str:
     return cleaned if cleaned else text.strip()
 
 
-def call_groq(
-    api_key: str,
+def _build_messages(
     prompt: str,
     context: str,
     history: list[dict[str, Any]] | None = None,
-    model: str = DEFAULT_GROQ_MODEL,
-) -> tuple[bool, str]:
-    """Call LLM with engineered executive analyst system prompt & few-shot format."""
-    system_prompt = f"""You are **Zippto Night Owl AI**, a senior analytics advisor presenting directly to Zippto's CFO and competition judges.
-
-STRICT RULES:
-1. Grounding: Quote ONLY numbers explicitly present in the VERIFIED DATA PACKET below. If a metric is missing, say "That isn't in the verified dataset summary." Never guess or fabricate numbers.
-2. Plain English: Never use vague jargon like "blanket free delivery". Say "free delivery on all night orders (no minimum order)".
-3. Brevity & Structure:
-   - For simple greetings ("hi", "hello", "hey", "thanks"): reply warmly and naturally in 1–2 short sentences inviting a question about the data (do NOT use the Answer/Takeaway format).
-   - For data/business questions: respond in under 110 words using:
-     - **Answer:** One crisp sentence answering directly.
-     - 2–3 tight bullet points citing exact ₹ figures, %, or p-values.
-     - A blank line, then **Takeaway:** on its own separate final line with one short action for the CFO.
-4. Clean Output: No <think> tags, no meta-commentary about prompts/APIs/models.
-
-EXAMPLE:
-User: Which city loses the most at night?
-Assistant:
-**Answer:** Hyderabad has the worst night profitability at **−₹52.14 per order**, closely followed by Gurugram (**−₹50.65**).
-
-- **Hyderabad:** 5,061 night orders (Net GMV ₹16.82M), far below break-even volume per store-night.
-- **Bengaluru & Mumbai:** Near break-even at **−₹1.77** and **−₹9.41** per night order.
-
-**Takeaway:** Trim late-night hours or test a ₹499–599 minimum order value in Hyderabad and Gurugram first.
-
+    include_example: bool = True,
+) -> list[dict[str, str]]:
+    example_block = FEW_SHOT_EXAMPLE if include_example else ""
+    system_prompt = f"""{BASE_SYSTEM_RULES}
+{example_block}
 VERIFIED DATA PACKET:
 {context}"""
 
@@ -146,12 +163,24 @@ VERIFIED DATA PACKET:
             if h.get("role") in ("user", "assistant") and h.get("text"):
                 messages.append({"role": h["role"], "content": str(h["text"])[:600]})
     messages.append({"role": "user", "content": prompt})
+    return messages
 
+
+def call_groq(
+    api_key: str,
+    prompt: str,
+    context: str,
+    history: list[dict[str, Any]] | None = None,
+    model: str = DEFAULT_GROQ_MODEL,
+) -> tuple[bool, str]:
+    """Call LLM with engineered executive analyst system prompt & few-shot format."""
     payload = {
         "model": model,
         "temperature": 0.2,
         "max_tokens": 500,
-        "messages": messages,
+        "messages": _build_messages(
+            prompt, context, history=history, include_example=True
+        ),
     }
     try:
         req = urllib.request.Request(
@@ -181,35 +210,14 @@ def stream_groq(
     model: str = DEFAULT_GROQ_MODEL,
 ):
     """Yield text deltas live via Groq SSE streaming (filtering <think> blocks)."""
-    system_prompt = f"""You are **Zippto Night Owl AI**, a senior analytics advisor presenting directly to Zippto's CFO and competition judges.
-
-STRICT RULES:
-1. Grounding: Quote ONLY numbers explicitly present in the VERIFIED DATA PACKET below. If a metric is missing, say "That isn't in the verified dataset summary." Never guess or fabricate numbers.
-2. Plain English: Never use vague jargon like "blanket free delivery". Say "free delivery on all night orders (no minimum order)".
-3. Brevity & Structure:
-   - For simple greetings ("hi", "hello", "hey", "thanks"): reply warmly and naturally in 1–2 short sentences inviting a question about the data (do NOT use the Answer/Takeaway format).
-   - For data/business questions: respond in under 110 words using:
-     - **Answer:** One crisp sentence answering directly.
-     - 2–3 tight bullet points citing exact ₹ figures, %, or p-values.
-     - A blank line, then **Takeaway:** on its own separate final line with one short action for the CFO.
-4. Clean Output: Never emit <think> tags or meta-commentary about prompts/APIs/models.
-
-VERIFIED DATA PACKET:
-{context}"""
-
-    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
-    if history:
-        for h in history[-4:]:
-            if h.get("role") in ("user", "assistant") and h.get("text"):
-                messages.append({"role": h["role"], "content": str(h["text"])[:600]})
-    messages.append({"role": "user", "content": prompt})
-
     payload = {
         "model": model,
         "temperature": 0.2,
         "max_tokens": 500,
         "stream": True,
-        "messages": messages,
+        "messages": _build_messages(
+            prompt, context, history=history, include_example=False
+        ),
     }
     req = urllib.request.Request(
         "https://api.groq.com/openai/v1/chat/completions",
@@ -258,7 +266,11 @@ VERIFIED DATA PACKET:
                             yield buf[:start_idx]
                         buf = buf[start_idx + len("<think>") :]
                         in_think = True
-                    elif "<" in buf and any("<think>".startswith(buf[i:]) for i in range(len(buf)) if buf[i] == "<"):
+                    elif "<" in buf and any(
+                        "<think>".startswith(buf[i:])
+                        for i in range(len(buf))
+                        if buf[i] == "<"
+                    ):
                         pos = buf.rfind("<")
                         if pos > 0:
                             yield buf[:pos]
@@ -283,7 +295,24 @@ def local_query_engine(
 ) -> dict[str, Any]:
     """Deterministic grounded fallback responder following the exact same executive format."""
     ql = query.lower().strip()
-    if ql in ("hi", "hello", "hey", "hii", "yo", "good morning", "good evening", "help"):
+    if not ql or re.fullmatch(r"[\W_]+", ql):
+        return {
+            "text": (
+                "I didn't catch a specific question. Try asking about **Q6**, "
+                "**Bengaluru vs Hyderabad**, **why free delivery failed**, or the **4-week forecast**."
+            ),
+            "table": None,
+        }
+    if ql in (
+        "hi",
+        "hello",
+        "hey",
+        "hii",
+        "yo",
+        "good morning",
+        "good evening",
+        "help",
+    ):
         return {
             "text": (
                 "Hey! I'm **Zippto Night Owl AI**, connected directly to the cleaned dataset "
@@ -321,25 +350,50 @@ def local_query_engine(
         for city in mentioned:
             c_all = post[post["city_clean"] == city]
             c_n = night_post[night_post["city_clean"] == city]
-            sc = int(stores[(stores["city"] == city) & (stores["night_enabled"])]["store_id"].nunique())
-            sc_cost = sc * meta["num_launch_nights"] * float(cfg["night_store_cost_per_store_per_night_inr"])
+            sc = int(
+                stores[(stores["city"] == city) & (stores["night_enabled"])][
+                    "store_id"
+                ].nunique()
+            )
+            sc_cost = (
+                sc
+                * meta["num_launch_nights"]
+                * float(cfg["night_store_cost_per_store_per_night_inr"])
+            )
             cm_n = (c_n["cm_before_store"].sum() - sc_cost) / len(c_n)
             bullets.append(
                 f"- **{city}:** Net GMV **₹{c_all['net_gmv'].sum():,.0f}** | {len(c_n):,} night orders | Night CM **₹{cm_n:+.2f}/ord** | On-time **{100*c_n['is_on_time'].mean():.1f}%**"
             )
         return {
-            "text": "**Answer:** Post-launch city snapshot for " + " vs ".join(mentioned) + ":\n" + "\n".join(bullets) + "\n\n**Takeaway:** Focus full night hours on Bengaluru & Mumbai; optimize Gurugram & Hyderabad.",
+            "text": (
+                "**Answer:** Post-launch city snapshot for "
+                + " vs ".join(mentioned)
+                + ":\n"
+                + "\n".join(bullets)
+                + "\n\n**Takeaway:** Focus full night coverage on Bengaluru & Mumbai; trim 03:00–04:00 AM hours or test a ₹499–599 MOV in Gurugram & Hyderabad."
+            ),
             "table": None,
         }
 
-    if any(k in ql for k in ["novelty", "fade", "week 47", "free delivery", "experiment", "fail", "lift"]):
+    if any(
+        k in ql
+        for k in [
+            "novelty",
+            "fade",
+            "week 47",
+            "free delivery",
+            "experiment",
+            "fail",
+            "lift",
+        ]
+    ):
         return {
             "text": (
                 "**Answer:** Free delivery on all night orders (no minimum order) failed to build a lasting habit and burned profit.\n"
                 "- **Novelty collapse:** Weekly order lift fell from **+36.6% (W40)** to **−0.03% (W47)**.\n"
-                "- **Flat baskets & conversion:** Conversion *p* = `0.3773`, AOV `₹474.54` vs `₹475.54`.\n"
-                "- **Margin hit:** Pre-store CM/user dropped **−₹12.48** (*p* = `5.50×10⁻⁴⁸`).\n\n"
-                "**Takeaway:** End the no-minimum fee waiver and test a ₹499–599 minimum order threshold."
+                "- **Flat baskets & conversion:** Conversion *p* = `0.3773`, AOV Control `₹474.54` vs Free Delivery `₹475.54`.\n"
+                "- **Margin hit:** Pre-store CM/user Control `₹40.30` vs Free Delivery `₹27.82` (**−₹12.48**, *p* = `5.50×10⁻⁴⁸`).\n\n"
+                "**Takeaway:** End free delivery on all night orders (restore ₹25 fee) and test a ₹499–599 minimum order value."
             ),
             "table": None,
         }
