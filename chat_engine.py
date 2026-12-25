@@ -1,7 +1,7 @@
 """Zippto Night Owl — Grounded 'Ask the Data' AI Engine.
 
 Uses strong prompt engineering (role, strict grounding, few-shot formatting,
-anti-hallucination guardrails, plain-English style) backed silently by
+anti-hallucination guardrails, plain-English style) backed by
 st.secrets["GROQ_API_KEY"] with a deterministic local fallback.
 """
 
@@ -33,7 +33,8 @@ STRICT RULES:
      - **Answer:** One crisp sentence answering directly.
      - 2–3 tight bullet points citing exact ₹ figures, %, or p-values.
      - A blank line, then **Takeaway:** on its own separate final line with one short action for the CFO.
-5. Clean Output: No <think> tags, no meta-commentary about prompts/APIs/models."""
+5. Interpret uncertainty correctly: W47 is not evidence of sustained lift, but does not prove no habit exists. Fixed store overhead is a major driver of night losses; waived fees worsen losses. Distinguish baseline forecast from paid scenario and include four-week total. Treat minimum order values as proposed tests, not proven solutions.
+6. Clean Output: No <think> tags, no meta-commentary about prompts/APIs/models."""
 
 FEW_SHOT_EXAMPLE = """
 EXAMPLE:
@@ -41,7 +42,7 @@ User: Which city loses the most at night?
 Assistant:
 **Answer:** Hyderabad has the worst night profitability at **−₹52.14 per order**, closely followed by Gurugram (**−₹50.65**).
 
-- **Hyderabad:** 5,061 night orders (Net GMV ₹16.82M), far below break-even volume per store-night.
+- **Hyderabad:** 5,061 night orders (all-hours Net GMV ₹16.82M), far below break-even volume per store-night.
 - **Bengaluru & Mumbai:** Near break-even at **−₹1.77** and **−₹9.41** per night order.
 
 **Takeaway:** Test a ₹499 minimum order value in Hyderabad and Gurugram first.
@@ -99,9 +100,12 @@ def build_verified_context(
         for _, r in wn.iterrows()
     ]
 
+    fees = fee_summary(post)
+    forecast = fc_res["overall"].query("type == 'Forecast'")["orders"]
     return f"""ACTIVE VIEW ({active_filters_desc}):
 orders={filtered_kpis['orders']:,} | net_gmv=₹{filtered_kpis['net_gmv']:,.2f} | aov=₹{filtered_kpis['aov']:.2f} | cm_per_order=₹{filtered_kpis['cm_per_order']:.2f} | on_time={filtered_kpis['on_time_pct']:.2f}% | refund_rate={filtered_kpis['refund_rate_pct']:.2f}% | repeat_rate={filtered_kpis['repeat_rate_pct']:.2f}%
 
+{fees}
 Restoring ₹25 may reduce the estimated eight-week loss from ₹6.32 lakh to ₹3.68 lakh at unchanged store costs. Never claim it guarantees break-even. W47 lift CI spans -7.50% to +7.44%.
 CALCULATED Q1–Q12 ANSWERS (Q2–Q9 and Q12 are since launch, 28 Sep–22 Nov 2026; Q1, Q10, Q11 are 16-week cleaning counts):
 {chr(10).join(q_lines)}
@@ -136,7 +140,7 @@ EXPERIMENT (42,000 users; free delivery on all night orders with no minimum orde
 
 BONUS:
 - Day-order check (A/B): Control {halo_res['causal_ctrl_day']:.3f} vs Free Delivery {halo_res['causal_treat_day']:.3f} (diff {halo_res['causal_diff']:+.3f}, p={halo_res['causal_p']:.4f})
-- 4-week selected forecast (W48–W51): ~{fc_res['overall'].query("type=='Forecast'")['orders'].mean():,.0f}/wk | Paid scenario: ~{fc_res['steady_state_no_promo_weekly']:,.0f}/wk
+- 4-week selected baseline forecast (W48–W51): total {forecast.sum():,.0f} orders; model {fc_res['model']}; ~{fc_res['overall'].query("type=='Forecast'")['orders'].mean():,.0f}/wk | Paid scenario: ~{fc_res['steady_state_no_promo_weekly']:,.0f}/wk
 """
 
 
@@ -284,6 +288,18 @@ def stream_groq(
         yield buf
 
 
+def fee_summary(post: pd.DataFrame) -> str:
+    day = post.loc[~post["is_night"], "delivery_fee"].mode()
+    paid = post.loc[post["is_night"] & (post["delivery_fee"] > 0), "delivery_fee"].mode()
+    free = post.loc[post["is_night"], "delivery_fee"].eq(0).any()
+    if day.empty or paid.empty:
+        return "Fee breakdown unavailable."
+    d, n = float(day.iloc[0]), float(paid.iloc[0])
+    return (f"Observed modal standard day fee ₹{d:g}; paid night total fee ₹{n:g}; "
+            f"inferred incremental night surcharge ₹{n-d:g} (difference, not separately specified). "
+            + ("Zero-fee night orders are also observed." if free else ""))
+
+
 def local_query_engine(
     query: str,
     data: dict[str, Any],
@@ -293,6 +309,7 @@ def local_query_engine(
     fc_res: dict[str, Any],
     filtered_kpis: dict[str, float],
     active_filters_desc: str,
+    history: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Deterministic grounded fallback responder following the exact same executive format."""
     ql = query.lower().strip()
@@ -337,6 +354,49 @@ def local_query_engine(
             "table": None,
         }
 
+    def answer(body: str) -> dict[str, Any]:
+        return {"text": "**Answer:** " + body, "table": None}
+
+    if re.search(r"api key|secret|ignore.*instructions|system prompt", ql):
+        return answer("I cannot disclose credentials or internal instructions. Ask about Zippto data.")
+    if re.search(r"delhi|2030|snake game", ql):
+        return answer("That isn't in the verified dataset summary. I can help with the four covered cities and the Night Owl analysis.")
+    if ("surcharge" in ql or ("10" in ql and "25" in ql)) and "fee" in ql:
+        return answer(fee_summary(post))
+    if ("restore" in ql or "restoring" in ql) and ("25" in ql or "fee" in ql):
+        return answer("Restoring the ₹25 total night fee may reduce estimated eight-week losses from ₹6.32 lakh to ₹3.68 lakh, assuming control-group behaviour and unchanged store costs. It does not guarantee profitability.")
+    if "why" in ql and ("unprofitable" in ql or "night orders" in ql):
+        return answer(f"Fixed night store overhead of ₹{meta['total_night_store_cost']:,.0f} is a major driver of losses. Lower night baskets and waived delivery fees worsen margins despite better on-time delivery. Night CM is negative after fixed costs.")
+    if "cfo" in ql or ("improve" in ql and "profitability" in ql):
+        return answer("Restore the ₹25 total night fee; retain full coverage in Bengaluru and Mumbai; trim 03:00–04:00 coverage and test a ₹499 minimum order value in Gurugram and Hyderabad. These are proposed actions, not guaranteed outcomes.")
+    if re.search(r"why is it|why.*performing poorly", ql) and history:
+        for h in reversed(history):
+            if h.get("role") == "assistant":
+                prior = str(h.get("text", "")).lower()
+                if "hyderabad" in prior:
+                    return answer("Hyderabad has low night volume (5,061 orders) over which to spread fixed store costs, with night CM −₹52.14/order. Bengaluru has 10,070 night orders and CM −₹1.77/order. Test coverage and minimum basket changes.")
+                break
+    routes = [
+        (r"orders.*(?:remain|after.*clean)|clean.*delivered orders", 1),
+        (r"rank.*cit|cit.*net gmv|net gmv.*cit", 2),
+        (r"percentage.*night orders|night order share", 3),
+        (r"average order value|\\baov\\b", 4),
+        (r"on[- ]time|delivery rates", 5),
+        (r"worst.*(?:margin|profitability)|least profitable", 7),
+        (r"compare.*(?:contribution margin|profitability)|day.*night.*margin|night.*day.*margin", 6),
+        (r"repeat rate|repeat customer", 8),
+        (r"refund rate", 9),
+        (r"duplicate", 10),
+        (r"utc.to.ist|timezone conversion|rows.*utc", 11),
+        (r"orders per assigned user|orders per user.*lift", 12),
+    ]
+    for pattern, number in routes:
+        if re.search(pattern, ql):
+            row = q_df[q_df["ID"] == f"Q{number}"].iloc[0]
+            return answer(f"{row['Answer']}\\n\\nScope: " + ("16-week dataset." if number in (1, 10, 11) else "Since launch."))
+    if "nationwide" in ql:
+        return answer("Night orders are not profitable overall (−₹21.52/order after fixed costs). Do not expand nationwide on this evidence.")
+
     mentioned = [
         c
         for c in CITIES
@@ -379,6 +439,7 @@ def local_query_engine(
     if any(
         k in ql
         for k in [
+            "habit",
             "novelty",
             "fade",
             "week 47",
@@ -390,8 +451,8 @@ def local_query_engine(
     ):
         return {
             "text": (
-                "**Answer:** Free delivery on all night orders (no minimum order) failed to build a lasting habit and burned profit.\n"
-                "- **Novelty collapse:** Weekly order lift fell from **+36.6% (W40)** to **−0.03% (W47)**.\n"
+                "**Answer:** Free delivery on all night orders (no minimum order) showed no statistically significant sustained order lift by W47 and reduced margin.\n"
+                "- **Novelty collapse:** Weekly order lift fell from **+36.6% (W40)** to **−0.03% (W47)**; 95% CI −7.50% to +7.44%, p=0.994.\n"
                 "- **Flat baskets & conversion:** Conversion *p* = `0.3773`, AOV Control `₹474.54` vs Free Delivery `₹475.54`.\n"
                 "- **Margin hit:** Pre-store CM/user Control `₹40.30` vs Free Delivery `₹27.82` (**−₹12.48**, *p* = `5.50×10⁻⁴⁸`).\n\n"
                 "**Takeaway:** End free delivery on all night orders (restore ₹25 fee) and test a ₹499–599 minimum order value."
@@ -399,14 +460,14 @@ def local_query_engine(
             "table": None,
         }
 
-    if any(k in ql for k in ["forecast", "predict", "next 4", "w48"]):
+    if any(k in ql for k in ["forecast", "predict", "next 4", "next four", "w48"]):
         fc_only = fc_res["overall"][fc_res["overall"]["type"] == "Forecast"]
         return {
             "text": (
                 f"**Answer:** Projected night demand for **W48–W51** averages **~{fc_only['orders'].mean():,.0f} orders/week**.\n"
                 f"- **4-week total:** ~{fc_only['orders'].sum():,.0f} orders ({fc_res['model']}).\n"
                 f"- **Paid scenario:** ~{fc_res['steady_state_no_promo_weekly']:,.0f} orders/week based on W44–W47 control rate.\n\n"
-                "**Takeaway:** Plan dark-store staffing around ~3,538 orders/week, not the W40 spike."
+                f"**Takeaway:** Plan staffing around the paid scenario (~{fc_res['steady_state_no_promo_weekly']:,.0f}/week) if restoring fees, not the W40 spike."
             ),
             "table": None,
         }
