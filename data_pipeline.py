@@ -359,6 +359,7 @@ def load_and_prepare(dataset_url: str = DEFAULT_DATASET_URL) -> dict[str, Any]:
         store_night_grid["cm_before_store"] - store_night_grid["fixed_cost"]
     )
 
+    delivered["store_cost"] = allocate_costs(delivered, store_night_grid)
     audit_meta = {
         "raw_row_count": raw_row_count,
         "raw_exact_dups": raw_exact_dups,
@@ -416,39 +417,41 @@ def load_and_prepare(dataset_url: str = DEFAULT_DATASET_URL) -> dict[str, Any]:
     }
 
 
-def compute_fixed_night_store_cost(
-    data: dict[str, Any],
-    selected_cities: list[str] | None = None,
-    selected_weeks: list[str] | None = None,
-    selected_hour_bands: list[str] | None = None,
-    period: str = "Since Launch (W40–W47)",
-) -> tuple[float, bool]:
-    """Compute exact night store fixed cost matching active filters.
+def allocate_costs(delivered, grid):
+    """Allocate before filtering. Pool idle store costs within city/week."""
+    keys = ["store_id", "date_ist"]
+    mask = delivered["since_launch"] & delivered["is_night"]
+    active = grid.loc[grid.orders > 0].copy()
+    active["charge"] = active.fixed_cost / active.orders
+    rates = active.set_index(keys)["charge"]
+    night = delivered.loc[mask]
+    charges = rates.reindex(pd.MultiIndex.from_frame(night[keys]))
+    if charges.isna().any():
+        raise ValueError("Night orders outside the enabled store calendar")
+    allocated = pd.Series(charges.to_numpy(), index=night.index)
+    # If an entire week was idle, pool that cost over the city's launch period.
+    idle = grid.loc[grid.orders == 0]
+    for (city, week), rows in idle.groupby(["city", "week_label"]):
+        local = night.city_clean.eq(city)
+        target = local & night.week_label.eq(week)
+        if not target.any():
+            target = local
+        if not target.any():
+            raise ValueError(f"No orders for cost allocation in {city}")
+        allocated.loc[target] += rows.fixed_cost.sum() / target.sum()
+    if not np.isclose(allocated.sum(), grid.fixed_cost.sum(), rtol=0, atol=0.01):
+        raise ValueError("Allocated costs do not reconcile to the store calendar")
+    return allocated.reindex(delivered.index, fill_value=0.0)
 
-    Returns (fixed_cost_inr, is_prorated_by_hour).
-    When hour bands are filtered to a subset of the 4 night hours, fixed cost
-    is shown pro-rated only for visual comparability and flagged clearly.
-    """
-    if period == "Pre-Launch (W32–W39)":
-        return 0.0, False
 
-    grid = data["store_night_grid"]
-    if selected_cities:
-        grid = grid[grid["city"].isin(selected_cities)]
-    if selected_weeks:
-        grid = grid[grid["week_label"].isin(selected_weeks)]
-
-    base_cost = float(grid["fixed_cost"].sum())
-
-    night_bands = [b for b in HOUR_BAND_ORDER if "(Night)" in b]
-    if selected_hour_bands is not None:
-        selected_night = [b for b in selected_hour_bands if b in night_bands]
-        if len(selected_night) == 0:
-            return 0.0, False
-        if len(selected_night) < len(night_bands):
-            return base_cost * (len(selected_night) / len(night_bands)), True
-
-    return base_cost, False
+def economics_table(frame, keys):
+    work = frame.assign(cm=frame.cm_before_store - frame.store_cost)
+    amounts = ["gmv", "discount", "delivery_fee", "net_revenue",
+               "rider_cost_per_order", "packaging_cost", "store_cost", "cm"]
+    groups = work.groupby(keys, observed=True)
+    report = groups[amounts].mean().rename(columns={"rider_cost_per_order": "rider_cost"})
+    report.insert(0, "orders", groups.size())
+    return report.reset_index().round(2)
 
 
 def filter_delivered(
@@ -613,17 +616,15 @@ def compute_q1_to_q12(data: dict[str, Any]) -> pd.DataFrame:
             "Delivered orders after cleaning (all 16 weeks)",
             f"{len(d_all):,}",
             """SELECT COUNT(*) AS delivered_orders
-FROM orders_clean
-WHERE status = 'DELIVERED';""",
+FROM delivered;""",
         ),
         (
             "Q2",
             "Net GMV (GMV − refunds) by city since launch, ranked",
             q2_str,
             """SELECT d.city_clean,
-       ROUND(SUM(d.gmv - COALESCE(r.refund_gmv, 0)), 2) AS net_gmv
+       ROUND(SUM(d.net_gmv), 2) AS net_gmv
 FROM delivered_since_launch d
-LEFT JOIN refunds_by_order r ON d.order_id = r.base_order_id
 GROUP BY d.city_clean
 ORDER BY net_gmv DESC;""",
         ),
@@ -631,14 +632,14 @@ ORDER BY net_gmv DESC;""",
             "Q3",
             "Share of orders since launch that are night orders (%)",
             f"{q3_val:.2f}%",
-            """SELECT ROUND(100.0 * AVG(CASE WHEN EXTRACT(HOUR FROM created_at_ist) < 4 THEN 1 ELSE 0 END), 2) AS night_share_pct
+            """SELECT ROUND(100.0 * AVG(CASE WHEN is_night THEN 1 ELSE 0 END), 2) AS night_share_pct
 FROM delivered_since_launch;""",
         ),
         (
             "Q4",
             "Average order value (GMV) — Night vs Day since launch",
             f"Night: ₹{q4_night:.2f} | Day: ₹{q4_day:.2f}",
-            """SELECT CASE WHEN is_night THEN 'Night' ELSE 'Day' END AS window,
+            """SELECT CASE WHEN is_night THEN 'Night' ELSE 'Day' END AS period,
        ROUND(AVG(gmv), 2) AS aov_gmv
 FROM delivered_since_launch
 GROUP BY 1;""",
@@ -647,7 +648,7 @@ GROUP BY 1;""",
             "Q5",
             "On-time % (delivered ≤ promised minutes) — Night vs Day",
             f"Night: {q5_night:.2f}% | Day: {q5_day:.2f}%",
-            """SELECT CASE WHEN is_night THEN 'Night' ELSE 'Day' END AS window,
+            """SELECT CASE WHEN is_night THEN 'Night' ELSE 'Day' END AS period,
        ROUND(100.0 * AVG(CASE WHEN delivered_minutes <= promised_minutes THEN 1 ELSE 0 END), 2) AS on_time_pct
 FROM delivered_since_launch
 GROUP BY 1;""",
@@ -656,28 +657,20 @@ GROUP BY 1;""",
             "Q6",
             "Contribution margin per order — Night vs Day (incl. all store-nights)",
             f"Night: ₹{q6_night:.2f} | Day: ₹{q6_day:.2f}",
-            """WITH store_nights AS (
-  SELECT COUNT(*) * 2300.0 AS total_night_store_cost
-  FROM (SELECT store_id FROM stores WHERE night_enabled = TRUE) s
-  CROSS JOIN (SELECT DISTINCT CAST(created_at_ist AS DATE) AS dt FROM delivered_since_launch WHERE is_night) d
-)
-SELECT window,
-       ROUND((SUM(0.22*(gmv - discount) + delivery_fee - rider_cost - 7.0)
-              - CASE WHEN window='Night' THEN (SELECT total_night_store_cost FROM store_nights) ELSE 0 END
-             ) / COUNT(*), 2) AS cm_per_order
-FROM delivered_since_launch_enriched
-GROUP BY window;""",
+            """SELECT is_night,
+ ROUND((SUM(cm_before_store) - CASE WHEN is_night THEN
+ (SELECT SUM(fixed_cost) FROM calendar) ELSE 0 END) / COUNT(*), 2) AS cm_per_order
+FROM delivered_since_launch GROUP BY is_night;""",
         ),
         (
             "Q7",
             "City with most negative contribution margin per night order",
             f"{worst_city} (₹{worst_val:.2f}/order)",
             """SELECT city_clean,
-       ROUND((SUM(cm_before_store) - night_store_count * 56 * 2300.0) / COUNT(*), 2) AS night_cm_per_order
-FROM delivered_since_launch_night
-GROUP BY city_clean, night_store_count
-ORDER BY night_cm_per_order ASC
-LIMIT 1;""",
+ ROUND((SUM(cm_before_store) - (SELECT SUM(fixed_cost) FROM calendar
+ WHERE city = n.city_clean)) / COUNT(*), 2) AS cm_per_order
+FROM delivered_since_launch_night n GROUP BY city_clean
+ORDER BY cm_per_order LIMIT 1;""",
         ),
         (
             "Q8",
@@ -696,17 +689,16 @@ FROM cust_night;""",
             "Q9",
             "Refund rate (refunded GMV / GMV %) — Night vs Day",
             f"Night: {q9_night:.2f}% | Day: {q9_day:.2f}%",
-            """SELECT CASE WHEN is_night THEN 'Night' ELSE 'Day' END AS window,
+            """SELECT CASE WHEN is_night THEN 'Night' ELSE 'Day' END AS period,
        ROUND(100.0 * SUM(refund_gmv) / SUM(gmv), 2) AS refund_rate_pct
-FROM delivered_since_launch_with_refunds
+FROM delivered_since_launch
 GROUP BY 1;""",
         ),
         (
             "Q10",
             "Duplicate order rows removed",
             f"{meta['duplicates_removed']:,} ({meta['raw_exact_dups']:,} exact + {meta['duplicates_removed'] - meta['raw_exact_dups']:,} cross-system/spelling)",
-            """SELECT COUNT(*) - COUNT(DISTINCT (order_id, status)) AS duplicates_removed
-FROM orders_raw;""",
+            """SELECT SUM(n - 1) AS duplicates_removed FROM (SELECT COUNT(*) n FROM orders_raw GROUP BY order_id, status);""",
         ),
         (
             "Q11",
@@ -714,7 +706,7 @@ FROM orders_raw;""",
             f"{meta['raw_utc_rows']:,}",
             """SELECT COUNT(*) AS raw_utc_rows
 FROM orders_raw
-WHERE source_system = 'legacy_pos' -- matches RIGHT(created_at, 1) = 'Z';""",
+WHERE source_system = 'legacy_pos';""",
         ),
         (
             "Q12",
@@ -726,16 +718,24 @@ WHERE source_system = 'legacy_pos' -- matches RIGHT(created_at, 1) = 'Z';""",
   FROM experiment_assignment e
   LEFT JOIN delivered_since_launch_night o ON e.customer_id = o.customer_id
   GROUP BY 1, 2
+), rates AS (
+ SELECT experiment_group, AVG(night_orders) AS rate FROM user_night GROUP BY 1
 )
-SELECT experiment_group,
-       COUNT(*) AS assigned_users,
-       SUM(night_orders) AS total_night_orders,
-       ROUND(AVG(night_orders), 4) AS orders_per_user
-FROM user_night
-GROUP BY 1;""",
+SELECT ROUND(t.rate,4) AS free_delivery, ROUND(c.rate,4) AS control,
+ ROUND(100*(t.rate/c.rate-1),2) AS lift_pct FROM rates t CROSS JOIN rates c
+WHERE t.experiment_group='free_delivery' AND c.experiment_group='control' ;""",
         ),
     ]
-    return pd.DataFrame(rows, columns=["ID", "Question", "Answer", "SQL Query"])
+    # Include the executed Pandas statements, including shared setup, in the export.
+    import inspect
+    import textwrap
+    source = inspect.getsource(compute_q1_to_q12).split("    rows = [")[0]
+    setup, *blocks = textwrap.dedent(source[source.index("    d_all ="):]).split("# Q")
+    code = {block.split()[0]: block.split("\n", 1)[1].strip() for block in blocks}
+    code.update({"1": "len(d_all)", "10": 'meta["duplicates_removed"]', "11": 'meta["raw_utc_rows"]'})
+    table = pd.DataFrame(rows, columns=["ID", "Question", "Answer", "SQL Query"])
+    table["Pandas"] = [setup + code[q[1:]] for q in table.ID]
+    return table
 
 
 def compute_experiment_analysis(data: dict[str, Any]) -> dict[str, Any]:
@@ -828,10 +828,15 @@ def compute_experiment_analysis(data: dict[str, Any]) -> dict[str, Any]:
     c_aov = night_post.loc[night_post["experiment_group"] == "control", "gmv"]
     t_aov = night_post.loc[night_post["experiment_group"] == "free_delivery", "gmv"]
     aov_diff = float(t_aov.mean() - c_aov.mean())
-    aov_se = float(
-        np.sqrt(t_aov.var(ddof=1) / len(t_aov) + c_aov.var(ddof=1) / len(c_aov))
-    )
-    _, aov_p = stats.ttest_ind(t_aov, c_aov, equal_var=False)
+    # Ratio-of-totals delta method at the randomized customer level.
+    def ratio_variance(group):
+        totals = u.loc[u.experiment_group == group]
+        rate = totals.night_gmv.sum() / totals.night_orders.sum()
+        residual = totals.night_gmv - rate * totals.night_orders
+        return residual.var(ddof=1) / (len(totals) * totals.night_orders.mean() ** 2)
+
+    aov_se = np.sqrt(ratio_variance("control") + ratio_variance("free_delivery"))
+    aov_p = 2 * stats.norm.sf(abs(aov_diff) / aov_se) if aov_se else float(aov_diff == 0)
 
     # Frequency among converters
     conv_u = u[u["converted"] == 1]
@@ -895,7 +900,7 @@ def compute_experiment_analysis(data: dict[str, Any]) -> dict[str, Any]:
         )
         mc, mt = float(uc.mean()), float(ut.mean())
         diff = mt - mc
-        se = float(np.sqrt(ut.var(ddof=1) / len(ut) + uc.var(ddof=1) / len(uc)))
+        se = float(np.sqrt(ut.var(ddof=1) / len(ut) + (mt / mc) ** 2 * uc.var(ddof=1) / len(uc)))
         _, pval = stats.ttest_ind(ut, uc, equal_var=False)
         lift_pct = 100.0 * diff / mc if mc > 0 else 0.0
         # Delta-method approx CI for % lift
@@ -928,7 +933,7 @@ def compute_experiment_analysis(data: dict[str, Any]) -> dict[str, Any]:
         se_o = float(
             np.sqrt(
                 ut_sub["night_orders"].var(ddof=1) / len(ut_sub)
-                + uc_sub["night_orders"].var(ddof=1) / len(uc_sub)
+                + (mt / mc) ** 2 * uc_sub["night_orders"].var(ddof=1) / len(uc_sub)
             )
         )
         _, p_o = stats.ttest_ind(
@@ -1067,7 +1072,7 @@ def compute_bonus_halo(data: dict[str, Any]) -> dict[str, Any]:
 
 def compute_night_forecast(data: dict[str, Any], horizon_weeks: int = 4) -> dict[str, Any]:
     """Bonus 2: Transparent 4-week night demand forecast (overall & by city)
-    using damped linear trend regression with exact prediction intervals."""
+    using damped linear trend regression with approximate prediction intervals."""
     d = data["delivered"]
     night_post = d[d["since_launch"] & d["is_night"]].copy()
 
@@ -1161,6 +1166,35 @@ def compute_night_forecast(data: dict[str, Any], horizon_weeks: int = 4) -> dict
             }
         )
 
+    # Expanding-window one-step validation. Every forecast uses only prior weeks.
+    errors = []
+    for k in range(4, len(overall_wc)):
+        history = overall_wc.iloc[:k]
+        actual = overall_wc.iloc[k]
+        trend = _fit_forecast(history, 1).orders.iloc[-1]
+        errors.append((int(actual), int(history.iloc[-1]), trend))
+    checks = pd.DataFrame(errors, columns=["Actual", "Last week", "Damped trend"])
+    checks.index = [f"W{w}" for w in overall_wc.index[4:]]
+    mae = checks.iloc[:, 1:].sub(checks.Actual, axis=0).abs().mean()
+    model = mae.idxmin()
+    if model == "Last week":
+        # Random walk without drift. Approximate bands widen with horizon.
+        for frame in [overall_fc, *city_fcs.values()]:
+            past = frame.loc[frame.type == "Actual", "orders"]
+            future = frame.type == "Forecast"
+            level = past.iloc[-1]
+            frame.loc[future, ["orders", "trend"]] = level
+            scale = np.sqrt(np.mean(np.diff(past)**2) * np.arange(1, horizon_weeks+1))
+            for pct in (80, 95):
+                width = stats.t.ppf(.5 + pct/200, len(past)-1) * scale
+                frame.loc[future, f"ci{pct}_low"] = np.maximum(0, level-width)
+                frame.loc[future, f"ci{pct}_high"] = level+width
+        for row in city_summary_rows:
+            count = row["W47 Actual"]
+            row["4-Wk Forecast Total"] = count * horizon_weeks
+            row["Avg Forecast / Wk"] = count
+            row["Avg Orders / Store-Night"] = round(count/28, 1)
+
     # Also compute implied steady-state vs current weekly forecast if free delivery is paused
     # (Using control-group run rate in W44-W47 scaled to all 42,000 users)
     night_ctrl = night_post[night_post["experiment_group"] == "control"]
@@ -1171,7 +1205,7 @@ def compute_night_forecast(data: dict[str, Any], horizon_weeks: int = 4) -> dict
     steady_state_no_promo_weekly = float(ctrl_recent_rate * len(data["exp_assign"]))
 
     return {
-        "overall": overall_fc,
+        "overall": overall_fc, "model": model, "checks": checks, "mae": mae,
         "by_city": city_fcs,
         "city_summary": pd.DataFrame(city_summary_rows),
         "slope_per_week": overall_fc.attrs["slope_per_week"],
@@ -1180,3 +1214,12 @@ def compute_night_forecast(data: dict[str, Any], horizon_weeks: int = 4) -> dict
         "resid_std": overall_fc.attrs["resid_std"],
         "steady_state_no_promo_weekly": steady_state_no_promo_weekly,
     }
+
+def policy_contribution(users, fixed_cost):
+    """Scale eight-week pre-store CM per assigned user to the full population."""
+    means = users.groupby("experiment_group").night_cm.mean()
+    return pd.Series({
+        "Current mix": users.night_cm.sum(),
+        "₹25 for all": means.control * len(users),
+        "Free for all": means.free_delivery * len(users),
+    }) - fixed_cost

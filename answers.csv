@@ -1,0 +1,188 @@
+﻿ID,Question,Answer,SQL Query,Pandas
+Q1,Delivered orders after cleaning (all 16 weeks),"316,981","SELECT COUNT(*) AS delivered_orders
+FROM delivered;","d_all = data[""delivered""]
+d = d_all[d_all[""since_launch""]]
+day_d = d[~d[""is_night""]]
+night_d = d[d[""is_night""]]
+meta = data[""audit_meta""]
+cfg = data[""cost_cfg""]
+stores = data[""stores""]
+exp = data[""exp_assign""]
+
+len(d_all)"
+Q2,"Net GMV (GMV − refunds) by city since launch, ranked","1. Bengaluru: ₹32,123,771.74 | 2. Mumbai: ₹29,164,027.49 | 3. Gurugram: ₹17,017,372.66 | 4. Hyderabad: ₹16,815,852.52","SELECT d.city_clean,
+       ROUND(SUM(d.net_gmv), 2) AS net_gmv
+FROM delivered_since_launch d
+GROUP BY d.city_clean
+ORDER BY net_gmv DESC;","d_all = data[""delivered""]
+d = d_all[d_all[""since_launch""]]
+day_d = d[~d[""is_night""]]
+night_d = d[d[""is_night""]]
+meta = data[""audit_meta""]
+cfg = data[""cost_cfg""]
+stores = data[""stores""]
+exp = data[""exp_assign""]
+
+city_gmv = d.groupby(""city_clean"")[""net_gmv""].sum().sort_values(ascending=False)
+q2_str = "" | "".join(
+    [f""{i+1}. {city}: ₹{val:,.2f}"" for i, (city, val) in enumerate(city_gmv.items())]
+)"
+Q3,Share of orders since launch that are night orders (%),16.89%,"SELECT ROUND(100.0 * AVG(CASE WHEN is_night THEN 1 ELSE 0 END), 2) AS night_share_pct
+FROM delivered_since_launch;","d_all = data[""delivered""]
+d = d_all[d_all[""since_launch""]]
+day_d = d[~d[""is_night""]]
+night_d = d[d[""is_night""]]
+meta = data[""audit_meta""]
+cfg = data[""cost_cfg""]
+stores = data[""stores""]
+exp = data[""exp_assign""]
+
+q3_val = 100.0 * len(night_d) / len(d)"
+Q4,Average order value (GMV) — Night vs Day since launch,Night: ₹475.08 | Day: ₹575.30,"SELECT CASE WHEN is_night THEN 'Night' ELSE 'Day' END AS period,
+       ROUND(AVG(gmv), 2) AS aov_gmv
+FROM delivered_since_launch
+GROUP BY 1;","d_all = data[""delivered""]
+d = d_all[d_all[""since_launch""]]
+day_d = d[~d[""is_night""]]
+night_d = d[d[""is_night""]]
+meta = data[""audit_meta""]
+cfg = data[""cost_cfg""]
+stores = data[""stores""]
+exp = data[""exp_assign""]
+
+q4_night = night_d[""gmv""].mean()
+q4_day = day_d[""gmv""].mean()"
+Q5,On-time % (delivered ≤ promised minutes) — Night vs Day,Night: 80.31% | Day: 66.58%,"SELECT CASE WHEN is_night THEN 'Night' ELSE 'Day' END AS period,
+       ROUND(100.0 * AVG(CASE WHEN delivered_minutes <= promised_minutes THEN 1 ELSE 0 END), 2) AS on_time_pct
+FROM delivered_since_launch
+GROUP BY 1;","d_all = data[""delivered""]
+d = d_all[d_all[""since_launch""]]
+day_d = d[~d[""is_night""]]
+night_d = d[d[""is_night""]]
+meta = data[""audit_meta""]
+cfg = data[""cost_cfg""]
+stores = data[""stores""]
+exp = data[""exp_assign""]
+
+q5_night = 100.0 * night_d[""is_on_time""].mean()
+q5_day = 100.0 * day_d[""is_on_time""].mean()"
+Q6,Contribution margin per order — Night vs Day (incl. all store-nights),Night: ₹-21.52 | Day: ₹97.17,"SELECT is_night,
+ ROUND((SUM(cm_before_store) - CASE WHEN is_night THEN
+ (SELECT SUM(fixed_cost) FROM calendar) ELSE 0 END) / COUNT(*), 2) AS cm_per_order
+FROM delivered_since_launch GROUP BY is_night;","d_all = data[""delivered""]
+d = d_all[d_all[""since_launch""]]
+day_d = d[~d[""is_night""]]
+night_d = d[d[""is_night""]]
+meta = data[""audit_meta""]
+cfg = data[""cost_cfg""]
+stores = data[""stores""]
+exp = data[""exp_assign""]
+
+total_store_cost = meta[""total_night_store_cost""]
+q6_day = day_d[""cm_before_store""].sum() / len(day_d)
+q6_night = (night_d[""cm_before_store""].sum() - total_store_cost) / len(night_d)"
+Q7,City with most negative contribution margin per night order,Hyderabad (₹-52.14/order),"SELECT city_clean,
+ ROUND((SUM(cm_before_store) - (SELECT SUM(fixed_cost) FROM calendar
+ WHERE city = n.city_clean)) / COUNT(*), 2) AS cm_per_order
+FROM delivered_since_launch_night n GROUP BY city_clean
+ORDER BY cm_per_order LIMIT 1;","d_all = data[""delivered""]
+d = d_all[d_all[""since_launch""]]
+day_d = d[~d[""is_night""]]
+night_d = d[d[""is_night""]]
+meta = data[""audit_meta""]
+cfg = data[""cost_cfg""]
+stores = data[""stores""]
+exp = data[""exp_assign""]
+
+sc_city = (
+    stores[stores[""night_enabled""]].groupby(""city"")[""store_id""].count()
+    * meta[""num_launch_nights""]
+    * float(cfg[""night_store_cost_per_store_per_night_inr""])
+)
+nc = night_d.groupby(""city_clean"").agg(
+    orders=(""order_id"", ""count""), cm_before=(""cm_before_store"", ""sum"")
+)
+nc[""cm_per_order""] = (nc[""cm_before""] - sc_city) / nc[""orders""]
+nc = nc.sort_values(""cm_per_order"")
+worst_city = nc.index[0]
+worst_val = nc.iloc[0][""cm_per_order""]"
+Q8,Night repeat rate (% with 2+ night orders since launch),85.72%,"WITH cust_night AS (
+  SELECT customer_id, COUNT(*) AS n_orders
+  FROM delivered_since_launch
+  WHERE is_night = TRUE
+  GROUP BY customer_id
+)
+SELECT ROUND(100.0 * AVG(CASE WHEN n_orders >= 2 THEN 1 ELSE 0 END), 2) AS night_repeat_rate_pct
+FROM cust_night;","d_all = data[""delivered""]
+d = d_all[d_all[""since_launch""]]
+day_d = d[~d[""is_night""]]
+night_d = d[d[""is_night""]]
+meta = data[""audit_meta""]
+cfg = data[""cost_cfg""]
+stores = data[""stores""]
+exp = data[""exp_assign""]
+
+cn = night_d.groupby(""customer_id"")[""order_id""].count()
+q8_val = 100.0 * (cn >= 2).mean()"
+Q9,Refund rate (refunded GMV / GMV %) — Night vs Day,Night: 2.72% | Day: 1.81%,"SELECT CASE WHEN is_night THEN 'Night' ELSE 'Day' END AS period,
+       ROUND(100.0 * SUM(refund_gmv) / SUM(gmv), 2) AS refund_rate_pct
+FROM delivered_since_launch
+GROUP BY 1;","d_all = data[""delivered""]
+d = d_all[d_all[""since_launch""]]
+day_d = d[~d[""is_night""]]
+night_d = d[d[""is_night""]]
+meta = data[""audit_meta""]
+cfg = data[""cost_cfg""]
+stores = data[""stores""]
+exp = data[""exp_assign""]
+
+q9_night = 100.0 * night_d[""refund_gmv""].sum() / night_d[""gmv""].sum()
+q9_day = 100.0 * day_d[""refund_gmv""].sum() / day_d[""gmv""].sum()"
+Q10,Duplicate order rows removed,"3,702 (1,133 exact + 2,569 cross-system/spelling)","SELECT SUM(n - 1) AS duplicates_removed FROM (SELECT COUNT(*) n FROM orders_raw GROUP BY order_id, status);","d_all = data[""delivered""]
+d = d_all[d_all[""since_launch""]]
+day_d = d[~d[""is_night""]]
+night_d = d[d[""is_night""]]
+meta = data[""audit_meta""]
+cfg = data[""cost_cfg""]
+stores = data[""stores""]
+exp = data[""exp_assign""]
+
+meta[""duplicates_removed""]"
+Q11,Raw rows with timestamps stamped in UTC,"102,224","SELECT COUNT(*) AS raw_utc_rows
+FROM orders_raw
+WHERE source_system = 'legacy_pos';","d_all = data[""delivered""]
+d = d_all[d_all[""since_launch""]]
+day_d = d[~d[""is_night""]]
+night_d = d[d[""is_night""]]
+meta = data[""audit_meta""]
+cfg = data[""cost_cfg""]
+stores = data[""stores""]
+exp = data[""exp_assign""]
+
+meta[""raw_utc_rows""]"
+Q12,Experiment: night orders/user (Free Delivery vs Control) & % lift,Free Delivery: 0.7467 | Control: 0.6501 | Lift: +14.85%,"WITH user_night AS (
+  SELECT e.customer_id, e.experiment_group,
+         COUNT(o.order_id) AS night_orders
+  FROM experiment_assignment e
+  LEFT JOIN delivered_since_launch_night o ON e.customer_id = o.customer_id
+  GROUP BY 1, 2
+), rates AS (
+ SELECT experiment_group, AVG(night_orders) AS rate FROM user_night GROUP BY 1
+)
+SELECT ROUND(t.rate,4) AS free_delivery, ROUND(c.rate,4) AS control,
+ ROUND(100*(t.rate/c.rate-1),2) AS lift_pct FROM rates t CROSS JOIN rates c
+WHERE t.experiment_group='free_delivery' AND c.experiment_group='control' ;","d_all = data[""delivered""]
+d = d_all[d_all[""since_launch""]]
+day_d = d[~d[""is_night""]]
+night_d = d[d[""is_night""]]
+meta = data[""audit_meta""]
+cfg = data[""cost_cfg""]
+stores = data[""stores""]
+exp = data[""exp_assign""]
+
+ne = night_d.groupby(""customer_id"")[""order_id""].count().rename(""night_orders"")
+e = exp.merge(ne, on=""customer_id"", how=""left"")
+e[""night_orders""] = e[""night_orders""].fillna(0)
+ctrl_mean = e.loc[e[""experiment_group""] == ""control"", ""night_orders""].mean()
+treat_mean = e.loc[e[""experiment_group""] == ""free_delivery"", ""night_orders""].mean()
+q12_lift = 100.0 * (treat_mean - ctrl_mean) / ctrl_mean"

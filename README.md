@@ -4,8 +4,26 @@
 
 An executive Streamlit dashboard evaluating Zippto's midnight-to-4:00 AM IST delivery launch (28 Sep – 22 Nov 2026) across **4 cities**, **16 night-enabled stores**, and **42,000 experiment users** (340,249 raw order rows → 316,981 cleaned delivered orders; 173,726 since launch).
 
-## Headline Decision
-**End free delivery on all night orders (no minimum order)** and focus full midnight-to-4 AM hours on **Bengaluru** (−₹1.77/order) and **Mumbai** (−₹9.41/order). Trim low-volume 03:00–04:00 AM hours (3.3 orders/store-hr) and test an INR 499–599 minimum order value in **Gurugram** (−₹50.65/order) and **Hyderabad** (−₹52.14/order).
+[Live dashboard](https://zippto-night-owl-live.streamlit.app/) · [CFO memo](report/Zippto%20Night%20Owl%20-%20CFO%20Memo.pdf) · [Answers with Pandas and SQL](answers.csv) · [Cleaning audit](cleaning_audit.csv) · [Experiment results](experiment.csv)
+
+## Recommendation
+Restore the ₹25 fee in stages with a randomized holdout. Free delivery increased night orders per assigned user by 14.85% but reduced contribution before fixed costs by ₹12.48 per user. Final-week lift was −0.03% (95% CI −7.50% to +7.44%). Keep full hours in Bengaluru and Mumbai during the test. Pilot a ₹499 minimum separately in Hyderabad and Gurugram.
+
+## Reading the dashboard
+
+[Analysis notebook](notebooks/analysis.ipynb) · Run from the project root or notebooks directory with the project environment selected.
+
+The Economics chart compares the observed ₹6.32 lakh loss with modeled losses of ₹3.68 lakh at ₹25 and ₹8.92 lakh with free delivery. Each estimate scales the corresponding randomized arm to 42,000 users over eight weeks with unchanged overhead.
+
+Four rolling one-week tests gave mean absolute errors of 55 orders for last week and 88 for damped trend. The selected baseline projects 3,538 orders per week. Four checks give limited evidence about longer horizons.
+Overview filters apply to the selected orders and the city → store → order drill-down. Economics covers the full launch window. Experiment uses everyone assigned, including customers with no orders. The twelve answers have fixed scopes from the brief. Ask the Data opens with the launch population.
+
+Contribution equals 22% of (GMV − discount) plus delivery fee, less rider cost, ₹7 packaging and allocated store cost. Refunds reduce net GMV and enter the refund rate. Each enabled store incurs ₹2,300 per night. Split it over that store’s night orders before filtering. Pool idle costs within city and week, then city if necessary. Allocated costs are not necessarily avoidable.
+
+The experiment uses Welch tests for per-user outcomes. AOV uses a ratio of totals with customer-level delta-method uncertainty. Weekly and city lift intervals account for variation in both arms. Active-buyer frequency and daytime behavior by night usage are descriptive. Weekly comparisons do not prove novelty caused the decline.
+
+## AI judgment
+AI assisted with cleaning, charts, SQL and statistical code. A direct refund join missed every refund. Removing the trailing -R matched all 10,005. The SQLite checks reproduce the answers using the same prepared data as the dashboard, so they do not independently validate cleaning.
 
 ## Dashboard Pages
 | Page | Rubric Area | Implemented Features |
@@ -13,20 +31,26 @@ An executive Streamlit dashboard evaluating Zippto's midnight-to-4:00 AM IST del
 | **Overview** | **M5** | Mint Net GMV hero card, Day vs Night margin cards, weekly night orders bar chart, city revenue split donut, stacked pastel city margin deck, and key signals panel — all powered by the global **Filters** popover (Period, City, Hour Band, Week, Experiment Group) |
 | **Economics** | **M2** | 4 KPI cards, Night & Day margin bridge waterfalls, hourly demand vs pre-store margin curve, and actual vs break-even orders per store-night chart |
 | **Experiment** | **M4** | SRM, lift & margin-loss KPI cards, weekly novelty decay chart (W40–W47, ± 95% CI), cumulative lift by city (± 95% CI), and ITT scorecard table |
-| **Data & Qs** | **M3**, **M1**, **Bonus** | Three sub-views: **12 Questions (M3)** card grid, **Data Quality (M1)** KPI strip + audit table + city spellings chart, and **Forecast & Halo (+30)** 4-week night demand forecast (W48–W51, 80%/95% PI + no-promo floor), day-order halo check bar chart & city summary table |
+| **Data & Qs** | **M3**, **M1**, **Bonus** | Three sub-views: **12 Questions (M3)** card grid, **Data Quality (M1)** KPI strip + audit table + city spellings chart, and **Forecast & Halo (+30)** 4-week night demand forecast (W48–W51, 80%/95% PI + paid scenario), day-order halo check bar chart & city summary table |
 | **Ask the Data** | **Bonus Chat** | Framed chat window with circular thinking indicator and live token-by-token streaming powered by `st.secrets["GROQ_API_KEY"]` (`qwen/qwen3.8-27b`), with automatic grounded local fallback if unavailable |
 | **Memo** | **M6**, **M7** | Side-by-side 1-page CFO decision memo (decision, 3 pieces of evidence, key risks) and AI judgment log (where AI helped, verification checks, mistakes caught) |
 
 ## Run Locally
-Create `.streamlit/secrets.toml` (gitignored):
+For optional online chat, create `.streamlit/secrets.toml` (gitignored):
 ```toml
 GROQ_API_KEY = "gsk_your_groq_key"
 ```
-Then launch:
+From the project root with Python 3.12, run the following commands. The first run downloads the dataset unless the extracted files are in `data/`.
 ```powershell
+python -m venv .venv
 .venv\Scripts\activate
-streamlit run app.py
+python -m pip install -r requirements.txt
+python verify_answers.py
+python test_dashboard.py
+python -m streamlit run app.py
 ```
+
+[SQL listing](answers.sql) uses the SQLite tables and views built in `verify_answers.py`. Running the script checks all twelve results against v1.1 regression values and refreshes the CSV exports.
 
 ## Deploy to Streamlit Community Cloud
 1. Push to a public GitHub repo (`data/` and `.streamlit/secrets.toml` stay gitignored).

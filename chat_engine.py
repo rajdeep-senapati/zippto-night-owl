@@ -25,7 +25,7 @@ STRICT RULES:
 2. Plain English: Never use vague jargon like "blanket free delivery". Say "free delivery on all night orders (no minimum order)".
 3. Explicit Labels & Memo Alignment:
    - Always label group comparisons explicitly (e.g., "Control: ₹40.30 vs Free Delivery: ₹27.82")—never swap them.
-   - Never recommend scaling or continuing unconditional free night delivery; align all takeaways with the OFFICIAL CFO MEMO RECOMMENDATION.
+   - Never recommend scaling or continuing unconditional free night delivery; align all takeaways with the CALCULATED CFO MEMO RECOMMENDATION.
    - For empty, punctuation-only (e.g., "???"), or unclear inputs, ask the user to clarify in 1 short sentence instead of repeating the previous answer.
 4. Brevity & Structure:
    - For simple greetings ("hi", "hello", "hey", "thanks"): reply warmly and naturally in 1–2 short sentences inviting a question about the data (do NOT use the Answer/Takeaway format).
@@ -44,7 +44,7 @@ Assistant:
 - **Hyderabad:** 5,061 night orders (Net GMV ₹16.82M), far below break-even volume per store-night.
 - **Bengaluru & Mumbai:** Near break-even at **−₹1.77** and **−₹9.41** per night order.
 
-**Takeaway:** Trim late-night hours or test a ₹499–599 minimum order value in Hyderabad and Gurugram first.
+**Takeaway:** Test a ₹499 minimum order value in Hyderabad and Gurugram first.
 """
 
 
@@ -102,13 +102,14 @@ def build_verified_context(
     return f"""ACTIVE VIEW ({active_filters_desc}):
 orders={filtered_kpis['orders']:,} | net_gmv=₹{filtered_kpis['net_gmv']:,.2f} | aov=₹{filtered_kpis['aov']:.2f} | cm_per_order=₹{filtered_kpis['cm_per_order']:.2f} | on_time={filtered_kpis['on_time_pct']:.2f}% | refund_rate={filtered_kpis['refund_rate_pct']:.2f}% | repeat_rate={filtered_kpis['repeat_rate_pct']:.2f}%
 
-OFFICIAL Q1–Q12 ANSWERS (Q2–Q9 and Q12 are since launch, 28 Sep–22 Nov 2026; Q1, Q10, Q11 are 16-week cleaning counts):
+Restoring ₹25 may reduce the estimated eight-week loss from ₹6.32 lakh to ₹3.68 lakh at unchanged store costs. Never claim it guarantees break-even. W47 lift CI spans -7.50% to +7.44%.
+CALCULATED Q1–Q12 ANSWERS (Q2–Q9 and Q12 are since launch, 28 Sep–22 Nov 2026; Q1, Q10, Q11 are 16-week cleaning counts):
 {chr(10).join(q_lines)}
 
-OFFICIAL CFO MEMO RECOMMENDATION:
+CALCULATED CFO MEMO RECOMMENDATION:
 - End free delivery on all night orders (no minimum order); restore the ₹25 fee.
 - Focus full midnight-to-04:00 AM coverage on Bengaluru and Mumbai.
-- Trim 03:00–04:00 AM hours and test a ₹499–599 minimum order value in Gurugram and Hyderabad.
+- Test a ₹499 minimum order value in Gurugram and Hyderabad.
 - Do NOT recommend scaling or continuing unconditional free night delivery.
 
 CITY UNIT ECONOMICS (Since Launch, 28 Sep–22 Nov 2026):
@@ -135,7 +136,7 @@ EXPERIMENT (42,000 users; free delivery on all night orders with no minimum orde
 
 BONUS:
 - Day-order check (A/B): Control {halo_res['causal_ctrl_day']:.3f} vs Free Delivery {halo_res['causal_treat_day']:.3f} (diff {halo_res['causal_diff']:+.3f}, p={halo_res['causal_p']:.4f})
-- 4-week damped forecast (W48–W51): ~{fc_res['overall'].query("type=='Forecast'")['orders'].mean():,.0f}/wk | No-promo floor: ~{fc_res['steady_state_no_promo_weekly']:,.0f}/wk
+- 4-week selected forecast (W48–W51): ~{fc_res['overall'].query("type=='Forecast'")['orders'].mean():,.0f}/wk | Paid scenario: ~{fc_res['steady_state_no_promo_weekly']:,.0f}/wk
 """
 
 
@@ -370,7 +371,7 @@ def local_query_engine(
                 + " vs ".join(mentioned)
                 + ":\n"
                 + "\n".join(bullets)
-                + "\n\n**Takeaway:** Focus full night coverage on Bengaluru & Mumbai; trim 03:00–04:00 AM hours or test a ₹499–599 MOV in Gurugram & Hyderabad."
+                + "\n\n**Takeaway:** Focus full night coverage on Bengaluru & Mumbai; test a ₹499 MOV in Gurugram & Hyderabad."
             ),
             "table": None,
         }
@@ -403,9 +404,9 @@ def local_query_engine(
         return {
             "text": (
                 f"**Answer:** Projected night demand for **W48–W51** averages **~{fc_only['orders'].mean():,.0f} orders/week**.\n"
-                f"- **4-week total:** ~{fc_only['orders'].sum():,.0f} orders (damped trend).\n"
-                f"- **No-promo floor:** ~{fc_res['steady_state_no_promo_weekly']:,.0f} orders/week based on W44–W47 control rate.\n\n"
-                "**Takeaway:** Plan dark-store staffing around ~3,400–3,450 orders/week, not the W40 spike."
+                f"- **4-week total:** ~{fc_only['orders'].sum():,.0f} orders ({fc_res['model']}).\n"
+                f"- **Paid scenario:** ~{fc_res['steady_state_no_promo_weekly']:,.0f} orders/week based on W44–W47 control rate.\n\n"
+                "**Takeaway:** Plan dark-store staffing around ~3,538 orders/week, not the W40 spike."
             ),
             "table": None,
         }
