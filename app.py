@@ -68,13 +68,13 @@ CHART_CFG = {"displayModeBar": False, "responsive": True}
 
 # Calibrated chart presets (heights + margins) for clean row/column alignment.
 CHART_PRESETS: dict[str, dict[str, Any]] = {
-    "overview_pair": {"height": 402, "margin": dict(l=20, r=14, t=44, b=28)},
-    "overview_donut": {"height": 402, "margin": dict(l=14, r=14, t=44, b=42)},
+    "overview_pair": {"height": 380, "margin": dict(l=20, r=14, t=44, b=28)},
+    "overview_donut": {"height": 380, "margin": dict(l=14, r=14, t=44, b=42)},
     "econ_bridge": {"height": 252, "margin": dict(l=34, r=16, t=44, b=28)},
     "econ_row2": {"height": 252, "margin": dict(l=34, r=18, t=44, b=28)},
     "exp_pair": {"height": 288, "margin": dict(l=36, r=16, t=44, b=30)},
     "dq_side": {"height": 470, "margin": dict(l=14, r=46, t=46, b=26)},
-    "forecast_main": {"height": 528, "margin": dict(l=54, r=24, t=50, b=54)},
+    "forecast_main": {"height": 470, "margin": dict(l=54, r=24, t=50, b=54)},
     "halo_side": {"height": 308, "margin": dict(l=48, r=18, t=48, b=34)},
 }
 
