@@ -33,7 +33,7 @@ STRICT RULES:
      - **Answer:** One crisp sentence answering directly.
      - 2–3 tight bullet points citing exact ₹ figures, %, or p-values.
      - A blank line, then **Takeaway:** on its own separate final line with one short action for the CFO.
-5. Interpret uncertainty correctly: W47 is not evidence of sustained lift, but does not prove no habit exists. Fixed store overhead is a major driver of night losses; waived fees worsen losses. Distinguish baseline forecast from paid scenario and include four-week total. Treat minimum order values as proposed tests, not proven solutions.
+5. Interpret uncertainty correctly: W47 is not evidence of sustained lift, but does not prove no habit exists. Fixed store overhead is a major driver of night losses; waived fees worsen losses. Distinguish baseline forecast from paid scenario and include four-week total. Treat minimum order values as proposed tests, not proven solutions. Use 'higher' or 'lower' for descriptive comparisons; use 'statistically significant' or 'significantly' only when a relevant statistical test supports that claim. Do not infer purchase frequency from conversion significance. Always describe policy loss projections as conditional estimates, not guaranteed savings or outcomes, including in takeaways. The inferred ₹10 night surcharge is an incremental delivery charge paid by customers, not an incremental operating cost. Do not claim restoring fees fully covers fixed overhead.
 6. Clean Output: No <think> tags, no meta-commentary about prompts/APIs/models."""
 
 FEW_SHOT_EXAMPLE = """
@@ -296,7 +296,7 @@ def fee_summary(post: pd.DataFrame) -> str:
         return "Fee breakdown unavailable."
     d, n = float(day.iloc[0]), float(paid.iloc[0])
     return (f"Observed modal standard day fee ₹{d:g}; paid night total fee ₹{n:g}; "
-            f"inferred incremental night surcharge ₹{n-d:g} (difference, not separately specified). "
+            f"inferred incremental customer delivery charge (night surcharge) ₹{n-d:g} (difference, not separately specified; not an operating cost). "
             + ("Zero-fee night orders are also observed." if free else ""))
 
 
@@ -393,7 +393,7 @@ def local_query_engine(
     for pattern, number in routes:
         if re.search(pattern, ql):
             row = q_df[q_df["ID"] == f"Q{number}"].iloc[0]
-            return answer(f"{row['Answer']}\\n\\nScope: " + ("16-week dataset." if number in (1, 10, 11) else "Since launch."))
+            return answer(f"{row['Answer']}\n\nScope: " + ("16-week dataset." if number in (1, 10, 11) else "Since launch."))
     if "nationwide" in ql:
         return answer("Night orders are not profitable overall (−₹21.52/order after fixed costs). Do not expand nationwide on this evidence.")
 
