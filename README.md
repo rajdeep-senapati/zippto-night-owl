@@ -52,6 +52,10 @@ python -m streamlit run app.py
 
 Running `verify_answers.py` checks all twelve Pandas results against v1.1 regression values. Answers and Pandas calculations are available in the notebook and dashboard.
 
+pip install pytest
+python verify_answers.py
+python -m pytest test_dashboard.py -v
+
 ## Deploy to Streamlit Community Cloud
 1. Push to a public GitHub repo (`data/` and `.streamlit/secrets.toml` stay gitignored).
 2. Connect on [share.streamlit.io](https://share.streamlit.io) with main file `app.py`.
