@@ -1,8 +1,0 @@
-Step,Rows In,Issue / Action,Affected,Rows Out
-1. Raw orders.csv,340249,Loaded raw order rows across 16 weeks (W32–W48),340249,340249
-2. UTC → IST Conversion,340249,"legacy_pos stamped in UTC ('Z'); shifting +05:30 moves 10,206 rows into & 7,504 out of Night",102224,340249
-3. City Standardization,340249,"Mapped 9 non-canonical variants (Bombay, Bangalore, BLR, Gurgaon, Hyd, lowercase)",102359,340249
-"4. Deduplicate (order_id, status)",340249,"Dropped 3,702 dup rows (1,133 exact + 2,569 cross-system/spelling); kept 'app'",3702,336547
-5. Remove Test Orders,336547,"Dropped is_test = True (917 raw, 900 post-dedup)",900,335647
-6. Separate Statuses,335647,"Isolated 316,981 DELIVERED; 10,005 REFUNDED (negative rows with -R suffix); 8,661 CANCELLED",18666,316981
-7. Link Refunds (-R suffix),316981,"Stripped '-R' on order_id (naive match = 0); matched 10,005 / 10,005 refund rows",10005,316981
