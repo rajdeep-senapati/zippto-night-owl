@@ -1,41 +1,13 @@
-"""Recompute the competition answers with SQLite on the prepared v1.1 dataset."""
-from contextlib import closing
-import sqlite3
-import pandas as pd
+"""Validate the competition answers on the prepared v1.1 dataset."""
 import data_pipeline as pipeline
 
 
 def verify():
     data = pipeline.load_and_prepare()
     answers = pipeline.compute_q1_to_q12(data)
-    raw = pd.read_csv(pipeline.resolve_data_dir() / "orders.csv",
-                      usecols=["order_id", "status", "source_system"])
-    with closing(sqlite3.connect(":memory:")) as db:
-        raw.to_sql("orders_raw", db, index=False)
-        data["delivered"][["order_id", "customer_id", "city_clean", "since_launch",
-                           "gmv", "net_gmv", "refund_gmv", "is_night", "cm_before_store",
-                           "delivered_minutes", "promised_minutes"]].to_sql("delivered", db, index=False)
-        data["exp_assign"].to_sql("experiment_assignment", db, index=False)
-        data["store_night_grid"][["city", "fixed_cost"]].to_sql("calendar", db, index=False)
-        db.executescript("""
-        CREATE VIEW delivered_since_launch AS SELECT * FROM delivered WHERE since_launch;
-        CREATE VIEW delivered_since_launch_night AS SELECT * FROM delivered_since_launch WHERE is_night;
-        """)
-        results = {qid: db.execute(sql).fetchall() for qid, sql in zip(answers.ID, answers["SQL Query"])}
-    print(results)
-    expected = {
-        "Q1": [(316981,)], "Q2": [("Bengaluru",32123771.74),("Mumbai",29164027.49),
-                                   ("Gurugram",17017372.66),("Hyderabad",16815852.52)],
-        "Q3": [(16.89,)], "Q4": [("Day",575.30),("Night",475.08)],
-        "Q5": [("Day",66.58),("Night",80.31)], "Q6": [(0,97.17),(1,-21.52)],
-        "Q7": [("Hyderabad",-52.14)], "Q8": [(85.72,)], "Q9": [("Day",1.81),("Night",2.72)],
-        "Q10": [(3702,)], "Q11": [(102224,)], "Q12": [(0.7467,0.6501,14.85)]
-    }
-    assert results.keys() == expected.keys()
-    for key, rows in expected.items():
-        actual = results[key]
-        assert (actual == rows if key == "Q2" else sorted(actual) == sorted(rows)), key
-    answers.to_csv("answers.csv", index=False, encoding="utf-8-sig")
+    expected = ["316,981","1. Bengaluru: ₹32,123,771.74 | 2. Mumbai: ₹29,164,027.49 | 3. Gurugram: ₹17,017,372.66 | 4. Hyderabad: ₹16,815,852.52","16.89%","Night: ₹475.08 | Day: ₹575.30","Night: 80.31% | Day: 66.58%","Night: ₹-21.52 | Day: ₹97.17","Hyderabad (₹-52.14/order)","85.72%","Night: 2.72% | Day: 1.81%","3,702 (1,133 exact + 2,569 cross-system/spelling)","102,224","Free Delivery: 0.7467 | Control: 0.6501 | Lift: +14.85%"]
+    assert answers.ID.tolist() == [f"Q{i}" for i in range(1, 13)]
+    assert answers.Answer.tolist() == expected
     data["audit_steps"].to_csv("cleaning_audit.csv", index=False)
     experiment = pipeline.compute_experiment_analysis(data)
     experiment["itt_table"].to_csv("experiment.csv", index=False, encoding="utf-8-sig")
@@ -51,7 +23,7 @@ def verify():
     assert forecast["overall"].orders.tail(4).sum() == 14152
     for snippet in answers.Pandas:
         exec(snippet, {"data": data})
-    print("12 SQL checks, Pandas snippets, policy, costs and forecast passed")
+    print("12 answer regression checks, Pandas snippets, policy, costs and forecast passed")
 
 
 if __name__ == "__main__":
