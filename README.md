@@ -4,7 +4,7 @@
 
 An executive Streamlit dashboard evaluating Zippto's midnight-to-4:00 AM IST delivery launch (28 Sep – 22 Nov 2026) across **4 cities**, **16 night-enabled stores**, and **42,000 experiment users** (340,249 raw order rows → 316,981 cleaned delivered orders; 173,726 since launch).
 
-[Live dashboard](https://zippto-night-owl-live.streamlit.app/) · [CFO memo](report/Zippto%20Night%20Owl%20-%20CFO%20Memo.pdf) · [Answers with Pandas and SQL](answers.csv) · [Cleaning audit](cleaning_audit.csv) · [Experiment results](experiment.csv)
+[Live dashboard](https://zippto-night-owl-live.streamlit.app/) · [CFO memo](report/Zippto%20Night%20Owl%20-%20CFO%20Memo.pdf) · [Cleaning audit](cleaning_audit.csv) · [Experiment results](experiment.csv)
 
 ## Recommendation
 Restore the ₹25 fee in stages with a randomized holdout. Free delivery increased night orders per assigned user by 14.85% but reduced contribution before fixed costs by ₹12.48 per user. Final-week lift was −0.03% (95% CI −7.50% to +7.44%). Keep full hours in Bengaluru and Mumbai during the test. Pilot a ₹499 minimum separately in Hyderabad and Gurugram.
@@ -23,7 +23,7 @@ Contribution equals 22% of (GMV − discount) plus delivery fee, less rider cost
 The experiment uses Welch tests for per-user outcomes. AOV uses a ratio of totals with customer-level delta-method uncertainty. Weekly and city lift intervals account for variation in both arms. Active-buyer frequency and daytime behavior by night usage are descriptive. Weekly comparisons do not prove novelty caused the decline.
 
 ## AI judgment
-AI assisted with cleaning, charts, SQL and statistical code. A direct refund join missed every refund. Removing the trailing -R matched all 10,005. The SQLite checks reproduce the answers using the same prepared data as the dashboard, so they do not independently validate cleaning.
+AI assisted with cleaning, charts and statistical code. A direct refund join missed every refund. Removing the trailing -R matched all 10,005. The regression checks compare the Pandas answers against previously verified results; they do not independently validate cleaning.
 
 ## Dashboard Pages
 | Page | Rubric Area | Implemented Features |
@@ -50,7 +50,7 @@ python test_dashboard.py
 python -m streamlit run app.py
 ```
 
-[SQL listing](answers.sql) uses the SQLite tables and views built in `verify_answers.py`. Running the script checks all twelve results against v1.1 regression values and refreshes the CSV exports.
+Running `verify_answers.py` checks all twelve Pandas results against v1.1 regression values and refreshes the cleaning audit and experiment exports. Answers and Pandas calculations are available in the notebook and dashboard.
 
 ## Deploy to Streamlit Community Cloud
 1. Push to a public GitHub repo (`data/` and `.streamlit/secrets.toml` stay gitignored).
