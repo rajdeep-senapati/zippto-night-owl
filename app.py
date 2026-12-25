@@ -1573,7 +1573,7 @@ elif page == "Memo":
                 </span>
               </div>
               <p style="font-size:0.9rem;line-height:1.62;color:{TEXT};margin:0.75rem 0;">
-                <strong>1. Night loses money today:</strong> −₹21.52/order vs +₹97.17 (Day) after ₹20.61 L in fixed store costs. Night AOV is ₹100 smaller (₹475 vs ₹575) and refunds are 1.5× higher (2.72% vs 1.81%).
+                <strong>1. Night loses money today:</strong> −₹21.52/order vs +₹97.17 (Day) after ₹20.61 L in fixed store costs. Night AOV is ₹100 smaller (₹475 vs ₹575) and refunds are 1.5× higher (2.72% vs 1.81%). <strong>Eight-week scenario:</strong> restoring the full ₹25 fee could reduce the observed loss from ₹6.32 lakh to ₹3.68 lakh (about 42%), assuming control-arm outcomes scale to all 42,000 assigned users and fixed overhead remains unchanged.
               </p>
               <p style="font-size:0.9rem;line-height:1.62;color:{TEXT};margin:0.75rem 0;">
                 <strong>2. Estimated lift fell near zero:</strong> Weekly order lift fell from <strong>+36.6% (W40)</strong> to <strong>−0.03% (W47)</strong>. W47 CI spans −7.50% to +7.44%. Conversion &amp; AOV changes were inconclusive while margin/user dropped <strong>−₹12.48</strong> (<em>p</em> = 5.50×10⁻⁴⁸).
