@@ -68,13 +68,13 @@ CHART_CFG = {"displayModeBar": False, "responsive": True}
 
 # Calibrated chart presets (heights + margins) for clean row/column alignment.
 CHART_PRESETS: dict[str, dict[str, Any]] = {
-    "overview_pair": {"height": 402, "margin": dict(l=20, r=14, t=44, b=28)},
-    "overview_donut": {"height": 402, "margin": dict(l=14, r=14, t=44, b=42)},
-    "econ_bridge": {"height": 252, "margin": dict(l=34, r=16, t=44, b=28)},
-    "econ_row2": {"height": 252, "margin": dict(l=34, r=18, t=44, b=28)},
-    "exp_pair": {"height": 288, "margin": dict(l=36, r=16, t=44, b=30)},
-    "dq_side": {"height": 470, "margin": dict(l=14, r=46, t=46, b=26)},
-    "forecast_main": {"height": 520, "margin": dict(l=54, r=24, t=50, b=54)},
+    "overview_pair": {"height": 330, "margin": dict(l=20, r=14, t=44, b=28)},
+    "overview_donut": {"height": 330, "margin": dict(l=14, r=14, t=44, b=42)},
+    "econ_bridge": {"height": 212, "margin": dict(l=34, r=16, t=44, b=28)},
+    "econ_row2": {"height": 212, "margin": dict(l=34, r=18, t=44, b=28)},
+    "exp_pair": {"height": 240, "margin": dict(l=36, r=16, t=44, b=30)},
+    "dq_side": {"height": 410, "margin": dict(l=14, r=46, t=46, b=26)},
+    "forecast_main": {"height": 496, "margin": dict(l=54, r=24, t=50, b=54)},
     "halo_side": {"height": 308, "margin": dict(l=48, r=18, t=48, b=34)},
 }
 
@@ -89,11 +89,11 @@ st.markdown(
         --border: {BORDER};
         --text: {TEXT};
         --muted: {MUTED};
-        --page-pad-y: clamp(0.6rem, 1vw, 1.05rem);
+        --page-pad-y: clamp(0.25rem, 0.35vw, 0.4rem);
         --page-pad-x: clamp(0.75rem, 1.5vw, 1.85rem);
-        --gap: 14px;
-        --gap-sm: 10px;
-        --card-pad-y: clamp(0.68rem, 0.9vw, 0.95rem);
+        --gap: 10px;
+        --gap-sm: 8px;
+        --card-pad-y: clamp(0.5rem, 0.72vw, 0.72rem);
         --card-pad-x: clamp(0.82rem, 1.15vw, 1.15rem);
         --radius-lg: 20px;
         --radius-md: 18px;
@@ -362,10 +362,10 @@ st.markdown(
       }}
       .deck-title {{
         display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
-        font-size: 0.88rem; font-weight: 700; color: {TEXT}; margin-bottom: 0.58rem;
+        font-size: 0.88rem; font-weight: 700; color: {TEXT}; margin-bottom: 0.4rem;
       }}
       .stack-card {{
-        border-radius: 13px; padding: 0.56rem 0.9rem; margin-bottom: 0.45rem;
+        border-radius: 13px; padding: 0.42rem 0.9rem; margin-bottom: 0.25rem;
         display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
         color: {INK}; flex-wrap: nowrap;
       }}
@@ -382,8 +382,8 @@ st.markdown(
         background: rgba(255,255,255,0.03);
         border: 1px solid rgba(255,255,255,0.05);
         border-radius: var(--radius-sm);
-        padding: 0.52rem 0.85rem;
-        margin-bottom: 0.42rem;
+        padding: 0.4rem 0.85rem;
+        margin-bottom: 0.25rem;
         display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
       }}
       .sig-row:last-child {{ margin-bottom: 0; }}
@@ -440,7 +440,7 @@ st.markdown(
         box-sizing: border-box;
       }}
       .dq-tbl-wrap {{
-        height: 470px;
+        height: 410px;
         overflow-y: auto;
         display: flex;
         flex-direction: column;
@@ -451,6 +451,8 @@ st.markdown(
       .fc-tbl-wrap {{
         min-height: 178px;
       }}
+      .fc-tbl-wrap .clean-tbl th {{ padding: 0.5rem 0.65rem; }}
+      .fc-tbl-wrap .clean-tbl td {{ padding: 0.46rem 0.65rem; }}
       .clean-tbl {{
         width: 100%;
         min-width: 500px;
@@ -523,7 +525,7 @@ st.markdown(
         background: {CARD};
         border: 1px solid {BORDER};
         border-radius: var(--radius-lg);
-        padding: clamp(1.15rem, 2vw, 1.85rem);
+        padding: clamp(0.75rem, 1.25vw, 1.2rem);
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -536,8 +538,8 @@ st.markdown(
         background: linear-gradient(125deg, rgba(155,246,198,0.13), rgba(212,252,121,0.08));
         border: 1px solid rgba(155,246,198,0.38);
         border-radius: 16px;
-        padding: 0.95rem 1.15rem;
-        margin: 0.9rem 0 1.05rem 0;
+        padding: 0.7rem 0.9rem;
+        margin: 0.6rem 0;
       }}
 
       div[data-testid="stPlotlyChart"] {{
