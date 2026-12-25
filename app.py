@@ -1213,7 +1213,7 @@ elif page == "Data & Qs":
     v_gap()
 
     if sub_view == "12 Questions (M3)":
-        st.download_button("Download answers with Pandas calculations", q_df.drop(columns="SQL Query").to_csv(index=False).encode("utf-8-sig"), "answers.csv")
+        st.download_button("Download answers with Pandas calculations", q_df.to_csv(index=False).encode("utf-8-sig"), "answers.csv")
         with st.expander("Inspect calculation · Pandas"):
             qid = st.selectbox("Question", q_df.ID)
             row = q_df.set_index("ID").loc[qid]
