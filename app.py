@@ -801,31 +801,45 @@ with st.container(key="topbar"):
             label_visibility="collapsed",
             key="main_nav",
         )
+
+    all_cities = sorted(delivered_all["city_clean"].unique().tolist())
+    present_bands = [b for b in HOUR_BAND_ORDER if b in delivered_all["hour_band"].unique()]
+    all_groups = ["control", "free_delivery"]
+    overview_default_weeks = sorted(
+        delivered_all.loc[delivered_all["since_launch"], "week_label"].unique().tolist()
+    )
+
     with nav_r:
-        with st.popover("⚙️ Filters", width="stretch"):
-            period_choice = st.radio(
-                "Period",
-                ["Since Launch (W40–W47)", "All 16 Weeks (W32–W47)", "Pre-Launch (W32–W39)"],
-                index=0,
-            )
-            all_cities = sorted(delivered_all["city_clean"].unique().tolist())
-            sel_cities = st.multiselect("City", all_cities, default=all_cities)
-            present_bands = [b for b in HOUR_BAND_ORDER if b in delivered_all["hour_band"].unique()]
-            sel_bands = st.multiselect("Hour Band", present_bands, default=present_bands)
-            if period_choice == "Since Launch (W40–W47)":
-                avail_weeks = sorted(delivered_all.loc[delivered_all["since_launch"], "week_label"].unique().tolist())
-            elif period_choice == "Pre-Launch (W32–W39)":
-                avail_weeks = sorted(delivered_all.loc[~delivered_all["since_launch"], "week_label"].unique().tolist())
-            else:
-                avail_weeks = sorted(delivered_all["week_label"].unique().tolist())
-            sel_weeks = st.multiselect("Week", avail_weeks, default=avail_weeks)
-            all_groups = ["control", "free_delivery"]
-            sel_groups = st.multiselect(
-                "Experiment Group",
-                all_groups,
-                default=all_groups,
-                format_func=lambda g: "Control (₹25)" if g == "control" else "Free Delivery (₹0)",
-            )
+        if page == "Overview":
+            with st.popover("⚙️ Filters", width="stretch"):
+                period_choice = st.radio(
+                    "Period",
+                    ["Since Launch (W40–W47)", "All 16 Weeks (W32–W47)", "Pre-Launch (W32–W39)"],
+                    index=0,
+                )
+                sel_cities = st.multiselect("City", all_cities, default=all_cities)
+                sel_bands = st.multiselect("Hour Band", present_bands, default=present_bands)
+                if period_choice == "Since Launch (W40–W47)":
+                    avail_weeks = overview_default_weeks
+                elif period_choice == "Pre-Launch (W32–W39)":
+                    avail_weeks = sorted(
+                        delivered_all.loc[~delivered_all["since_launch"], "week_label"].unique().tolist()
+                    )
+                else:
+                    avail_weeks = sorted(delivered_all["week_label"].unique().tolist())
+                sel_weeks = st.multiselect("Week", avail_weeks, default=avail_weeks)
+                sel_groups = st.multiselect(
+                    "Experiment Group",
+                    all_groups,
+                    default=all_groups,
+                    format_func=lambda g: "Control (₹25)" if g == "control" else "Free Delivery (₹0)",
+                )
+        else:
+            period_choice = "Since Launch (W40–W47)"
+            sel_cities = all_cities
+            sel_bands = present_bands
+            sel_weeks = overview_default_weeks
+            sel_groups = all_groups
 
 v_gap()
 
