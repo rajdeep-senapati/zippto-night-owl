@@ -7,7 +7,13 @@ An executive Streamlit dashboard evaluating Zippto's midnight-to-4:00 AM IST del
 [Live dashboard](https://zippto-night-owl-live.streamlit.app/) · [CFO memo](report/Zippto%20Night%20Owl%20-%20CFO%20Memo.pdf)
 
 ## Recommendation
-Restore the full ₹25 night delivery fee in stages with a randomized holdout. Free delivery increased night orders per assigned user by 14.85% but reduced contribution before fixed costs by ₹12.48 per user. Final-week lift was −0.03% (95% CI −7.50% to +7.44%). Keep full hours in Bengaluru and Mumbai during the test. Pilot a ₹499 minimum separately in Hyderabad and Gurugram.
+Restore the full ₹25 night delivery fee in stages with a randomized holdout. Free delivery increased night orders per assigned user by 14.85% but reduced contribution before fixed costs by ₹12.48 per user. Final-week lift was −0.03% (95% CI −7.50% to +7.44%). Keep full hours in Bengaluru and Mumbai during the test. In Gurugram and Hyderabad, review late-hour costs and shorten hours only if savings exceed lost contribution.
+
+### Minimum order decision
+
+In Gurugram and Hyderabad, a ₹199 minimum affects 4.11% and 4.70% of paid night orders respectively. The simulation suggests only 0.24–0.48% more pre-store contribution. At ₹499, 64.44% and 61.64% are affected and about 49% of affected orders must top up to preserve contribution. Prioritize fee restoration. Only consider ₹199 as a separate test. The notebook models affected orders either topping up exactly to the minimum or dropping out, with fixed store costs unchanged. These are scenarios, not observed customer responses. Compare ₹199 against no minimum at the same fee and monitor contribution per scheduled store-night and retention.
+
+Free delivery increased short-interval repeats, but the potential splitting proxy was inconclusive (p = 0.3023). The share below ₹299 was 21.35% paid and 21.21% free. These patterns do not establish misuse.
 
 ## Reading the dashboard
 

@@ -18,6 +18,10 @@ import pandas as pd
 CITIES = ["Bengaluru", "Mumbai", "Gurugram", "Hyderabad"]
 DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b"
 
+FEE_POLICY = "Phase in the ₹25 night fee with a randomized holdout. Keep full hours in Bengaluru and Mumbai. In Gurugram and Hyderabad, shorten hours only if savings exceed lost contribution. Consider a separate ₹199 minimum pilot only if warranted."
+BASKET_EVIDENCE = "In Gurugram and Hyderabad, a ₹199 minimum affects 4.11% and 4.70% of paid night orders respectively. The simulation suggests only 0.24–0.48% more pre-store contribution. At ₹499, 64.44% and 61.64% are affected and about 49% of affected orders must top up to preserve contribution. Prioritize fee restoration. Only consider ₹199 as a separate test."
+REPEAT_EVIDENCE = "Free delivery increased short-interval repeats, but the potential splitting proxy was inconclusive (p = 0.3023). The share below ₹299 was 21.35% paid and 21.21% free. These patterns do not establish misuse."
+
 BASE_SYSTEM_RULES = """You are **Zippto Night Owl AI**, a senior analytics advisor presenting directly to Zippto's CFO and competition judges.
 
 STRICT RULES:
@@ -45,7 +49,7 @@ Assistant:
 - **Hyderabad:** 5,061 night orders (all-hours Net GMV ₹16.82M), far below break-even volume per store-night.
 - **Bengaluru & Mumbai:** Near break-even at **−₹1.77** and **−₹9.41** per night order.
 
-**Takeaway:** Test a ₹499 minimum order value in Hyderabad and Gurugram first.
+**Takeaway:** Restore ₹25 in stages and review late-hour costs in Hyderabad and Gurugram.
 """
 
 
@@ -111,9 +115,9 @@ CALCULATED Q1–Q12 ANSWERS (Q2–Q9 and Q12 are since launch, 28 Sep–22 Nov 2
 {chr(10).join(q_lines)}
 
 CALCULATED CFO MEMO RECOMMENDATION:
-- End free delivery on all night orders (no minimum order); restore the ₹25 fee.
-- Focus full midnight-to-04:00 AM coverage on Bengaluru and Mumbai.
-- Test a ₹499 minimum order value in Gurugram and Hyderabad.
+- {FEE_POLICY}
+- {BASKET_EVIDENCE}
+- {REPEAT_EVIDENCE}
 - Do NOT recommend scaling or continuing unconditional free night delivery.
 
 CITY UNIT ECONOMICS (Since Launch, 28 Sep–22 Nov 2026):
@@ -361,6 +365,10 @@ def local_query_engine(
         return answer("I cannot disclose credentials or internal instructions. Ask about Zippto data.")
     if re.search(r"delhi|2030|snake game", ql):
         return answer("That isn't in the verified dataset summary. I can help with the four covered cities and the Night Owl analysis.")
+    if re.search(r"misuse|abus|exploit|splitting|split orders|order split|short.interval", ql):
+        return answer(REPEAT_EVIDENCE)
+    if re.search(r"minimum (?:order|basket)|\bmov\b|\b(?:199|499)\b|top.up|threshold", ql):
+        return answer(BASKET_EVIDENCE)
     if ("surcharge" in ql or ("10" in ql and "25" in ql)) and "fee" in ql:
         return answer(fee_summary(post))
     if ("restore" in ql or "restoring" in ql) and ("25" in ql or "fee" in ql):
@@ -368,13 +376,13 @@ def local_query_engine(
     if "why" in ql and ("unprofitable" in ql or "night orders" in ql):
         return answer(f"Fixed night store overhead of ₹{meta['total_night_store_cost']:,.0f} is a major driver of losses. Lower night baskets and waived delivery fees worsen margins despite better on-time delivery. Night CM is negative after fixed costs.")
     if "cfo" in ql or ("improve" in ql and "profitability" in ql):
-        return answer("Restore the ₹25 total night fee; retain full coverage in Bengaluru and Mumbai; trim 03:00–04:00 coverage and test a ₹499 minimum order value in Gurugram and Hyderabad. These are proposed actions, not guaranteed outcomes.")
+        return answer(FEE_POLICY)
     if re.search(r"why is it|why.*performing poorly", ql) and history:
         for h in reversed(history):
             if h.get("role") == "assistant":
                 prior = str(h.get("text", "")).lower()
                 if "hyderabad" in prior:
-                    return answer("Hyderabad has low night volume (5,061 orders) over which to spread fixed store costs, with night CM −₹52.14/order. Bengaluru has 10,070 night orders and CM −₹1.77/order. Test coverage and minimum basket changes.")
+                    return answer("Hyderabad has low night volume (5,061 orders) over which to spread fixed store costs, with night CM −₹52.14/order. Bengaluru has 10,070 night orders and CM −₹1.77/order. Review avoidable late-hour costs first.")
                 break
     routes = [
         (r"orders.*(?:remain|after.*clean)|clean.*delivered orders", 1),
@@ -431,7 +439,7 @@ def local_query_engine(
                 + " vs ".join(mentioned)
                 + ":\n"
                 + "\n".join(bullets)
-                + "\n\n**Takeaway:** Focus full night coverage on Bengaluru & Mumbai; test a ₹499 MOV in Gurugram & Hyderabad."
+                + "\n\n**Takeaway:** " + FEE_POLICY
             ),
             "table": None,
         }
@@ -455,7 +463,7 @@ def local_query_engine(
                 "- **Novelty collapse:** Weekly order lift fell from **+36.6% (W40)** to **−0.03% (W47)**; 95% CI −7.50% to +7.44%, p=0.994.\n"
                 "- **Flat baskets & conversion:** Conversion *p* = `0.3773`, AOV Control `₹474.54` vs Free Delivery `₹475.54`.\n"
                 "- **Margin hit:** Pre-store CM/user Control `₹40.30` vs Free Delivery `₹27.82` (**−₹12.48**, *p* = `5.50×10⁻⁴⁸`).\n\n"
-                "**Takeaway:** End free delivery on all night orders (restore ₹25 fee) and test a ₹499–599 minimum order value."
+                "**Takeaway:** " + FEE_POLICY
             ),
             "table": None,
         }

@@ -1569,21 +1569,21 @@ elif page == "Memo":
               <div class="memo-decision">
                 <strong style="color:{MINT};font-size:0.74rem;text-transform:uppercase;letter-spacing:0.08em;">Executive Decision</strong><br/>
                 <span style="color:{TEXT};font-size:0.96rem;line-height:1.55;">
-                  <strong>Restore the ₹25 fee in stages</strong> and focus full midnight-to-4 AM coverage on <strong>Bengaluru &amp; Mumbai</strong>. Test a ₹499 minimum order value in Gurugram &amp; Hyderabad.
+                  <strong>Restore the ₹25 fee in stages</strong> and focus full midnight-to-4 AM coverage on <strong>Bengaluru &amp; Mumbai</strong>. Review late-hour costs in Gurugram &amp; Hyderabad before testing any minimum.
                 </span>
               </div>
               <p style="font-size:0.9rem;line-height:1.62;color:{TEXT};margin:0.75rem 0;">
-                <strong>1. Night loses money today:</strong> −₹21.52/order vs +₹97.17 (Day) after ₹20.61 L in fixed store costs. Night AOV is ₹100 smaller (₹475 vs ₹575) and refunds are 1.5× higher (2.72% vs 1.81%). <strong>Eight-week scenario:</strong> restoring the full ₹25 fee could reduce the observed loss from ₹6.32 lakh to ₹3.68 lakh (about 42%), assuming control-arm outcomes scale to all 42,000 assigned users and fixed overhead remains unchanged.
+                <strong>1. Night orders lose money.</strong> −₹21.52/order vs +₹97.17 (Day) after ₹20.61 L in fixed store costs. At ₹25, the eight-week loss could fall from <strong>₹6.32 lakh to ₹3.68 lakh</strong> if all 42,000 users match the paid group’s average contribution and store costs stay fixed.
               </p>
               <p style="font-size:0.9rem;line-height:1.62;color:{TEXT};margin:0.75rem 0;">
-                <strong>2. Estimated lift fell near zero:</strong> Weekly order lift fell from <strong>+36.6% (W40)</strong> to <strong>−0.03% (W47)</strong>. W47 CI spans −7.50% to +7.44%. Conversion &amp; AOV changes were inconclusive while margin/user dropped <strong>−₹12.48</strong> (<em>p</em> = 5.50×10⁻⁴⁸).
+                <strong>2. Weekly order lift fell</strong> from <strong>+36.6% (W40)</strong> to <strong>−0.03% (W47)</strong>. W47 CI spans −7.50% to +7.44%. Free delivery cut pre-store contribution by <strong>₹12.48 per assigned user</strong>.
               </p>
               <p style="font-size:0.9rem;line-height:1.62;color:{TEXT};margin:0.75rem 0;">
-                <strong>3. Core demand is strong:</strong> 16.89% order share, <strong>85.72% repeat rate</strong>, and <strong>80.31% on-time delivery</strong> — fix unit economics instead of exiting.
+                <strong>3. Minimum order pilot.</strong> In Gurugram and Hyderabad, ₹199 would affect under 5% of paid night orders versus over 60% at ₹499. Test ₹199 separately only if warranted. Modeled pre-store gains are just 0.24–0.48%.
               </p>
             </div>
             <div style="border-top:1px solid {BORDER};padding-top:0.85rem;font-size:0.84rem;line-height:1.55;color:{MUTED};">
-              <strong style="color:{CORAL};">Key Risks &amp; Mitigations:</strong> Closing stores abruptly risks repeat users — trim 03:00–04:00 AM first. A single week cannot rule out demand loss. Restore ₹25 in stages and track four-week retention against a holdout.
+              <strong style="color:{CORAL};">Key Risks &amp; Mitigations:</strong> Track four-week retention against a randomized holdout. Shorten hours only if actual savings exceed lost contribution.
             </div>
           </div>
 
